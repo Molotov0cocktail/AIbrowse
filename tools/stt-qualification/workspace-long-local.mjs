@@ -173,7 +173,8 @@ try {
       result.externalRequests === 0 &&
       result.chunks.length === 2 &&
       result.chunks[0].offsetMs === 0 &&
-      result.chunks[1].offsetMs === (result.chunks[0].durationSeconds - 2) * 1000 &&
+      result.chunks[1].offsetMs ===
+        (result.chunks[0].durationSeconds - (continuous ? 0 : 2)) * 1000 &&
       result.anchorCounts.every((count) => count === 1);
     if (continuous) {
       const timings = reopened?.rows.map(({ timing }) => timing.split(' --> ')) ?? [];

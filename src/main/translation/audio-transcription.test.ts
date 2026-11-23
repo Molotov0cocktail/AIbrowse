@@ -138,6 +138,34 @@ it('本机裁去静音外沿后保留同一声道的最小非零采样与原时�
   expect(trimmed.bytes.readUInt32LE(40)).toBe(trimmed.bytes.length - 44);
 });
 
+it.each([1, 2])(
+  '本机%d声道在足够长的低电平停顿分块，原始采样连续且只交给一块',
+  async (channels) => {
+    const rate = 8_000;
+    const frameBytes = channels * 2;
+    const source = wave(310, rate, channels);
+    const samples = new Uint8Array(source, 56);
+    const pcm = new DataView(source, 56);
+    samples.fill(1);
+    for (let frame = 237 * rate; frame < 238.125 * rate; frame++) {
+      for (let channel = 0; channel < channels; channel++)
+        pcm.setInt16(frame * frameBytes + channel * 2, channel === 0 ? -32 : 32, true);
+    }
+    const local = prepareWave(source, true)!.chunks;
+    expect(local.map(({ offsetMs, durationSeconds }) => [offsetMs, durationSeconds])).toEqual([
+      [0, 237.5],
+      [237_500, 72.5],
+    ]);
+    const bodies = await Promise.all(
+      local.map(async (part) => Buffer.from(await part.makeBody().arrayBuffer()).subarray(44)),
+    );
+    expect(Buffer.concat(bodies).equals(Buffer.from(samples))).toBe(true);
+    expect(prepareWave(source)?.chunks[1].offsetMs).toBe(298_000);
+    pcm.setInt16(237.625 * rate * frameBytes + (channels - 1) * 2, 33, true);
+    expect(prepareWave(source, true)?.chunks[1].offsetMs).toBe(238_000);
+  },
+);
+
 it('本机音频不加载在线模型或凭据，清洁字节和成功字幕复用同一路线', async () => {
   const id = '00000000-0000-4000-8000-000000000001';
   const resolveModel = vi.fn(async () => null);

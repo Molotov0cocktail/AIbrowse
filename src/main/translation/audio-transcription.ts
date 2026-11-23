@@ -34,6 +34,37 @@ const waveHeaderBytes = 44;
 const overlapSeconds = 2;
 // Seven early cuts can each reserve fifteen seconds and still cover thirty minutes.
 const localChunkSeconds = 240;
+const localCutLookbackSeconds = 15;
+const quietSamplePeak = 32;
+
+function quietLocalCut(
+  view: DataView,
+  start: number,
+  size: number,
+  rate: number,
+  frameBytes: number,
+): number | null {
+  const frames = size / frameBytes;
+  const earliest = Math.max(0, frames - localCutLookbackSeconds * rate);
+  const padding = Math.ceil(rate / 4);
+  // Whole or half seconds preserve exact millisecond offsets for every valid sample rate.
+  const alignment = rate % 2 === 0 ? rate / 2 : rate;
+  let quietEnd = frames;
+  for (let frame = frames - 1; frame >= earliest; frame--) {
+    const sample = start + frame * frameBytes;
+    if (
+      Math.abs(view.getInt16(sample, true)) > quietSamplePeak ||
+      (frameBytes === 4 && Math.abs(view.getInt16(sample + 2, true)) > quietSamplePeak)
+    ) {
+      quietEnd = frame;
+      continue;
+    }
+    if (quietEnd - frame < rate) continue;
+    const cut = Math.floor((quietEnd - padding) / alignment) * alignment;
+    if (cut >= frame + padding) return cut * frameBytes;
+  }
+  return null;
+}
 
 /** Plan clean WAV uploads on sample boundaries, with no original metadata. */
 export function prepareWave(
@@ -100,19 +131,28 @@ export function prepareWave(
     if (chunks.length === limits.audioChunks) return null;
     const remaining = sampleBytes - offset;
     let size = remaining <= maxChunkSampleBytes ? remaining : chunkSeconds * bytesPerSecond;
+    let overlapBytes = overlapSeconds * bytesPerSecond;
     if (preferDigitalSilence && size < remaining) {
-      const candidates = Math.min(15, chunkSeconds - overlapSeconds - 1);
-      const sharedBytes = overlapSeconds * bytesPerSecond;
+      const candidates = Math.min(localCutLookbackSeconds, chunkSeconds - overlapSeconds - 1);
+      let digitalSilence = false;
       for (let seconds = 0; seconds <= candidates; seconds++) {
         const candidate = size - seconds * bytesPerSecond;
         const shared = new Uint8Array(
           bytes,
-          samplesOffset + offset + candidate - sharedBytes,
-          sharedBytes,
+          samplesOffset + offset + candidate - overlapBytes,
+          overlapBytes,
         );
         if (shared.every((byte) => byte === 0)) {
           size = candidate;
+          digitalSilence = true;
           break;
+        }
+      }
+      if (!digitalSilence) {
+        const cut = quietLocalCut(view, samplesOffset + offset, size, rate, channels * 2);
+        if (cut !== null) {
+          size = cut;
+          overlapBytes = 0;
         }
       }
     }
@@ -136,7 +176,7 @@ export function prepareWave(
       },
     });
     if (size === remaining) break;
-    offset += size - overlapSeconds * bytesPerSecond;
+    offset += size - overlapBytes;
   }
   return { chunks, durationSeconds: sampleBytes / bytesPerSecond };
 }
