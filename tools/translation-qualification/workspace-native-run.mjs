@@ -14,7 +14,8 @@ const dpiArgument = process.argv[2] ?? '--dpi=100';
 const comicChapter =
   process.argv[3] === '--public-comic' ? 1 : process.argv[3] === '--public-comic-2' ? 2 : 0;
 const publicComic = comicChapter !== 0;
-const publicPlaybackOnly = process.argv[3] === '--public-playback';
+const publicPlaybackEmbedded = process.argv[3] === '--public-playback-embedded';
+const publicPlaybackOnly = process.argv[3] === '--public-playback' || publicPlaybackEmbedded;
 const publicWave = process.argv[3] === '--public-wave' || publicPlaybackOnly;
 const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
@@ -145,6 +146,22 @@ if (artSample)
 const calls = [];
 let directAudioReads = 0;
 const server = http.createServer(async (request, response) => {
+  if (
+    publicPlaybackEmbedded &&
+    request.method === 'GET' &&
+    request.url === '/fixture-public-player'
+  ) {
+    response
+      .writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Referrer-Policy': 'no-referrer',
+      })
+      .end(
+        '<meta charset="utf-8"><link rel="icon" href="data:,"><title>公开音轨播放夹具</title>' +
+          '<audio controls preload="auto" src="https://wpt.live/media/speech.wav"></audio>',
+      );
+    return;
+  }
   if (request.method === 'GET' && request.url === '/fixture-player') {
     response
       .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
@@ -441,6 +458,7 @@ try {
     publicComic,
     publicWave,
     publicPlaybackOnly,
+    publicPlaybackEmbedded,
     publicArt,
     comicChapter,
     probeCompositor,

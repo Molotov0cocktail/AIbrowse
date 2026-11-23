@@ -29,6 +29,9 @@ const comicEpisode =
     : '/en/webcomic/ep01_Potion-of-Flight.html');
 const comicRequestBudget = input.comicChapter === 2 ? 42 : 35;
 const publicWaveUrl = 'https://wpt.live/media/speech.wav';
+const publicPlayerPage = input.publicPlaybackEmbedded
+  ? `${input.base}/fixture-public-player`
+  : publicWaveUrl;
 const entry = path.join(repository, 'out/main/index.js');
 assert.equal(createHash('sha256').update(fs.readFileSync(entry)).digest('hex'), input.sha256);
 
@@ -172,7 +175,7 @@ app.on('session-created', (session) => {
         input.publicWave &&
         address === publicWaveUrl &&
         details.method === 'GET' &&
-        report.publicWaveRequests.browser < 4
+        report.publicWaveRequests.browser < (input.publicPlaybackEmbedded ? 3 : 4)
       ) {
         report.publicWaveRequests.browser++;
         return true;
@@ -182,6 +185,7 @@ app.on('session-created', (session) => {
           '/fixture-player',
           '/fixture-playback.wav',
           '/fixture-region',
+          ...(input.publicPlaybackEmbedded ? ['/fixture-public-player'] : []),
           ...(input.localOcr ? ['/fixture-ocr', '/fixture-ocr.png'] : []),
           ...(input.publicArt ? ['/fixture-art', '/fixture-art.png'] : []),
         ].some((resource) => address === input.base + resource)
@@ -902,12 +906,18 @@ async function run(win) {
     );
   }
   if (input.publicWave) {
-    await js(`window.aibrowse.tabs.create(${JSON.stringify(publicWaveUrl)})`);
+    const publicTab = await js(`window.aibrowse.tabs.create(${JSON.stringify(publicPlayerPage)})`);
     const page = await wait(
       '公开 WAV 正常打开',
-      () => webContents.getAllWebContents().find((entry) => entry.getURL() === publicWaveUrl),
+      () => webContents.getAllWebContents().find((entry) => entry.getURL() === publicPlayerPage),
       12_000,
     );
+    if (input.publicPlaybackEmbedded) {
+      await wait('隔离HTML播放器页面已提交', () =>
+        js(`window.aibrowse.tabs.list().then((tabs) => tabs.some((tab) =>
+          tab.id === ${JSON.stringify(publicTab.id)} && tab.active && tab.state === 'ready'))`),
+      );
+    }
     await wait(
       '公开 WAV 当前原生播放器已取元数据',
       () =>
@@ -939,6 +949,15 @@ async function run(win) {
       await action('同步原字幕到当前网页');
       const caption = () =>
         js(`document.querySelector('.translation-playback-lines')?.textContent ?? ''`);
+      report.publicPlaybackAtAttach = {
+        seconds: await media('return player.currentTime;'),
+        tabState: await js(`window.aibrowse.tabs.list().then((tabs) => tabs.find((tab) =>
+          tab.id === ${JSON.stringify(publicTab.id)})?.state ?? null)`),
+        notice: await js(
+          `document.querySelector('.translation-workspace [role="status"]')?.textContent ?? ''`,
+        ),
+      };
+      persist();
       await wait('公网播放器字幕匹配绝对时轴', async () => (await caption()).includes('蓝色的'));
       const isolated = await media("return !document.body.innerText.includes('蓝色的');");
       await media('player.currentTime = 0.25;');
@@ -954,6 +973,7 @@ async function run(win) {
           isolated &&
           report.publicWaveRequests.direct === 0 &&
           report.publicWaveRequests.browser > 0 &&
+          report.publicWaveRequests.browser <= (input.publicPlaybackEmbedded ? 3 : 4) &&
           report.network.provider === providerBefore,
       );
       report.publicPlaybackDuration = duration;

@@ -11809,7 +11809,7 @@ async function runWatchD9EndToEndSmoke(
       );
       assert(
         JSON.stringify(rejectedPreview) ===
-          JSON.stringify({ ok: false, errorCode: 'security-rejected' }),
+          JSON.stringify({ ok: false, errorCode: 'target-mismatch' }),
         '8.26-E2E：同源错误页面不应获得正文或表格预览',
       );
       assert(store.size === previewCountBefore, '8.26-E2E：拒绝后不应生成可消费预览');
