@@ -32,6 +32,8 @@ const format = 0x666d7420;
 const data = 0x64617461;
 const waveHeaderBytes = 44;
 const overlapSeconds = 2;
+// Seven early cuts can each reserve fifteen seconds and still cover thirty minutes.
+const localChunkSeconds = 240;
 
 /** Plan clean WAV uploads on sample boundaries, with no original metadata. */
 export function prepareWave(
@@ -89,7 +91,7 @@ export function prepareWave(
 
   const maxChunkSampleBytes = Math.min(
     limits.audioChunkBytes - waveHeaderBytes,
-    limits.audioChunkSeconds * bytesPerSecond,
+    (preferDigitalSilence ? localChunkSeconds : limits.audioChunkSeconds) * bytesPerSecond,
   );
   // Whole seconds keep every nonzero WAV offset exactly representable in SRT.
   const chunkSeconds = Math.floor(maxChunkSampleBytes / bytesPerSecond);

@@ -75,17 +75,43 @@ it('本机标准输出只接收闭合时轴，拒绝启动日志、异常时间�
     expect(projectWhisperOutput(line, 2)).toBeNull();
 });
 
+it('连续本机音频每块最多240秒，线上保持原分块，30分钟仍可完整处理', () => {
+  const bytes = wave(465.25);
+  new Uint8Array(bytes, 56).fill(1);
+  const local = prepareWave(bytes, true);
+  expect(local?.chunks.map(({ offsetMs, durationSeconds }) => [offsetMs, durationSeconds])).toEqual(
+    [
+      [0, 240],
+      [238_000, 227.25],
+    ],
+  );
+  expect(prepareWave(bytes)?.chunks.map(({ durationSeconds }) => durationSeconds)).toEqual([
+    300, 167.25,
+  ]);
+  const maximum = wave(1_800);
+  const samples = new Uint8Array(maximum, 56);
+  samples.fill(1);
+  for (let cut = 225; cut <= 1_563; cut += 223) samples.fill(0, (cut - 2) * 16_000, cut * 16_000);
+  const longest = prepareWave(maximum, true);
+  expect(longest?.chunks).toHaveLength(8);
+  expect(longest?.chunks.slice(0, 7).map(({ durationSeconds }) => durationSeconds)).toEqual(
+    Array.from({ length: 7 }, () => 225),
+  );
+  const last = longest!.chunks.at(-1)!;
+  expect(last.offsetMs / 1000 + last.durationSeconds).toBe(1_800);
+});
+
 it('只在本机切块时向前找到完整数字静音，保留两秒逐字节重叠', async () => {
   const bytes = wave(310);
   const original = new DataView(bytes);
-  original.setInt16(56 + 297 * 16_000, -1, true);
-  original.setInt16(56 + 299 * 16_000, 1, true);
+  original.setInt16(56 + 237 * 16_000, -1, true);
+  original.setInt16(56 + 239 * 16_000, 1, true);
   const remote = prepareWave(bytes)!.chunks;
   const local = prepareWave(bytes, true)!.chunks;
   expect(remote.map(({ offsetMs }) => offsetMs)).toEqual([0, 298_000]);
   expect(local.map(({ offsetMs, durationSeconds }) => [offsetMs, durationSeconds])).toEqual([
-    [0, 297],
-    [295_000, 15],
+    [0, 237],
+    [235_000, 75],
   ]);
   const [first, second] = await Promise.all(
     local.map(async (chunk) => Buffer.from(await chunk.makeBody().arrayBuffer())),
