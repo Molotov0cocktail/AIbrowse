@@ -10443,13 +10443,10 @@ export async function runSmokeScenario(
         new Set(hostileIds).size === 9,
         `敌对页面不同元素应各有唯一 id（应为 9 个，实际去重后 ${new Set(hostileIds).size} 个）`,
       );
+      const boundButton = hostileSnap.buttons.find((button) => button.text === '输入按钮');
       assert(
-        hostileSnap.links.find((l) => l.text === '链接甲（合法烙印）')?.id === 'el-7',
-        '合法预置烙印应被复用（链接甲 → el-7）',
-      );
-      assert(
-        hostileSnap.buttons.find((b) => b.text === '输入按钮')?.id === 'el-9999999999',
-        '顶格合法烙印（10 位 9）应被复用且后续分配不发生溢出',
+        boundButton !== undefined && boundButton.id !== 'el-9999999999',
+        '顶格预置烙印不应成为隔离世界的交互身份',
       );
       assert(
         hostileSnap.links.find((l) => l.text === '跨集合链接')?.id ===
@@ -10475,6 +10472,26 @@ export async function runSmokeScenario(
           `快照 id ${id} 应无歧义对应活 DOM 中的真实元素（未找到对应烙印）`,
         );
       }
+      await hostileTabWc.executeJavaScript(`(() => {
+        const target = document.querySelector('input[type=button]');
+        const other = document.querySelector('button');
+        if (!target || !other) throw new Error('hostile fixture controls missing');
+        other.setAttribute('data-aibrowse-el', ${JSON.stringify(boundButton.id.slice(3))});
+        target.removeAttribute('data-aibrowse-el');
+        target.addEventListener('click', () => { document.body.dataset.clicked = 'target'; });
+        other.addEventListener('click', () => { document.body.dataset.clicked = 'other'; });
+      })()`);
+      const click = await controller.clickElement(
+        hostileTab.id,
+        boundButton.id,
+        'button',
+        hostileSnap.meta.documentId,
+      );
+      assert(
+        click.ok &&
+          (await hostileTabWc.executeJavaScript('document.body.dataset.clicked')) === 'target',
+        '页面改写烙印不能改变隔离世界绑定的交互目标',
+      );
       // 跨快照稳定：静态敌对页重复采集 id 完全一致
       const hostileSnapAgain = await controller.getPageSnapshot(hostileTab.id);
       assert(hostileSnapAgain !== null, '敌对页面重复采集不应返回 null');
