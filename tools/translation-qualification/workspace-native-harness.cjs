@@ -69,8 +69,33 @@ const check = (name, success) => {
   persist();
   assert.equal(success, true, name);
 };
+let measuringSmallOcr = false;
+let smallCrop = null;
+let smallRows = null;
 const registerIpc = ipcMain.handle;
 ipcMain.handle = function (channel, handler) {
+  if (
+    input.smallOcr &&
+    (channel === 'translation-region:crop' || channel === 'translation-region:recognize')
+  ) {
+    return registerIpc.call(this, channel, async (...args) => {
+      const reply = await handler(...args);
+      if (measuringSmallOcr && reply?.ok) {
+        if (channel === 'translation-region:crop') {
+          const { width, height, png } = reply.image;
+          smallCrop = {
+            rect: args[1].rect,
+            width,
+            height,
+            sha256: createHash('sha256')
+              .update(Buffer.from(png.split(',')[1], 'base64'))
+              .digest('hex'),
+          };
+        } else smallRows = reply.boxes;
+      }
+      return reply;
+    });
+  }
   if (input.localOcr && channel === 'translation-pdf:recognize') {
     return registerIpc.call(this, channel, async (...args) => {
       const reply = await handler(...args);
@@ -1122,10 +1147,12 @@ async function run(win) {
     const image = await wait('合成多语图加载', () =>
       page.executeJavaScript(`(() => {
       const img = document.querySelector('#ocr-fixture');
-      if (!img?.complete || !img.naturalWidth || devicePixelRatio !== ${input.deviceScale}) return null;
+      const raster = document.querySelector('#ocr-asset') ?? img;
+      if (!img || !raster?.complete || !raster.naturalWidth || devicePixelRatio !== ${input.deviceScale}) return null;
       const rect = img.getBoundingClientRect();
       return { l:(rect.left + 3)/innerWidth, t:(rect.top + 3)/innerHeight,
-        r:(rect.right - 3)/innerWidth, b:(rect.bottom - 3)/innerHeight };
+        r:(rect.right - 3)/innerWidth, b:(rect.bottom - 3)/innerHeight,
+        x: rect.left, y: rect.top, width: rect.width, height: rect.height };
     })()`),
     );
     await click('button[aria-label="圈选网页"]');
@@ -1144,6 +1171,7 @@ async function run(win) {
     });
     const left = xy(image.l, image.t),
       right = xy(image.r, image.b);
+    measuringSmallOcr = Boolean(input.smallOcr);
     wc.sendInputEvent({ type: 'mouseMove', ...left });
     wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...left });
     wc.sendInputEvent({ type: 'mouseMove', ...right });
@@ -1170,6 +1198,52 @@ async function run(win) {
         40_000,
       )) && report.network.provider === prior,
     );
+    if (input.smallOcr) {
+      measuringSmallOcr = false;
+      const { left, tops, stride, width, reference } = input.smallOcr;
+      assert(
+        smallCrop &&
+          smallRows &&
+          smallCrop.width === smallCrop.rect.width &&
+          smallCrop.height === smallCrop.rect.height &&
+          image.width === width &&
+          image.height === tops.length * stride &&
+          Number.isInteger(image.x) &&
+          Number.isInteger(image.y),
+      );
+      const expected = reference.map(({ ink }, index) => [
+        ink[0] - left + image.x - smallCrop.rect.x,
+        ink[1] - tops[index] + stride * index + image.y - smallCrop.rect.y,
+        ink[2] - left + image.x - smallCrop.rect.x,
+        ink[3] - tops[index] + stride * index + image.y - smallCrop.rect.y,
+      ]);
+      assert(
+        expected.every(
+          ([l, t, r, b]) => l >= 0 && t >= 0 && r <= smallCrop.width && b <= smallCrop.height,
+        ),
+      );
+      const ratios = smallRows.map(({ x, y, width, height }) => {
+        const l = (x * smallCrop.width) / 1000,
+          t = (y * smallCrop.height) / 1000;
+        const r = ((x + width) * smallCrop.width) / 1000,
+          b = ((y + height) * smallCrop.height) / 1000;
+        return expected.map(([left, top, right, bottom]) => {
+          const overlap =
+            Math.max(0, Math.min(r, right) - Math.max(l, left)) *
+            Math.max(0, Math.min(b, bottom) - Math.max(t, top));
+          return overlap / ((r - l) * (b - t) + (right - left) * (bottom - top) - overlap);
+        });
+      });
+      report.localOcrSmall = { crop: smallCrop, expected, observed: smallRows, ratios };
+      check(
+        'localOcrSmallBoxes',
+        ratios.length === reference.length &&
+          ratios.every(
+            (row, index) =>
+              row[index] >= 0.55 && row.every((iou, match) => match === index || iou < 0.55),
+          ),
+      );
+    }
     await click('.translation-region button', '确认发送识别文字并翻译');
     check(
       'localOcrTextOnly',

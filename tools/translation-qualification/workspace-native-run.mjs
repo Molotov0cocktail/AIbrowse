@@ -20,10 +20,11 @@ const publicWave = process.argv[3] === '--public-wave' || publicPlaybackOnly;
 const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
 const verticalOcr = process.argv[3] === '--vertical-ocr';
+const smallOcr = process.argv[3] === '--small-ocr';
 assert(
   (process.argv.length <= 3 ||
     (process.argv.length === 4 &&
-      (publicComic || publicWave || publicArt || probeCompositor || verticalOcr))) &&
+      (publicComic || publicWave || publicArt || probeCompositor || verticalOcr || smallOcr))) &&
     /^--dpi=(100|125)$/.test(dpiArgument),
 );
 const deviceScale = Number(dpiArgument.slice(6)) / 100;
@@ -39,7 +40,7 @@ const localWhisper = localWhisperEnabled
   : null;
 const definedPdfFixtures = process.env.AIBROWSE_NATIVE_PDF_FIXTURES;
 const pdfFixtures = definedPdfFixtures ? fs.realpathSync(definedPdfFixtures) : null;
-const localOcrMode = verticalOcr ? '2' : process.env.AIBROWSE_NATIVE_LOCAL_OCR;
+const localOcrMode = verticalOcr || smallOcr ? '2' : process.env.AIBROWSE_NATIVE_LOCAL_OCR;
 const localOcr = ['1', '2'].includes(localOcrMode)
   ? {
       runtime: path.join(
@@ -54,6 +55,7 @@ const localOcr = ['1', '2'].includes(localOcrMode)
 assert(!publicComic || (!pdfFixtures && !localOcr));
 assert(!publicArt || localOcr);
 assert(!verticalOcr || !pdfFixtures);
+assert(!smallOcr || (!pdfFixtures && deviceScale === 1));
 if (pdfFixtures) {
   assert(
     path.dirname(pdfFixtures) === directory &&
@@ -142,8 +144,10 @@ const ocrSample = localOcr
   ? fs.readFileSync(
       path.join(
         directory,
-        verticalOcr
-          ? 'pdf-fixtures-2a748343591e420bb9db1431f80cec68/ocr-vertical.png'
+        verticalOcr || smallOcr
+          ? 'pdf-fixtures-2a748343591e420bb9db1431f80cec68/ocr-' +
+              (verticalOcr ? 'vertical' : 'small') +
+              '.png'
           : 'pdf-fixtures-59fa42f2fddd4b3092f5626b151847a5/multilingual.png',
       ),
     )
@@ -153,6 +157,27 @@ if (verticalOcr)
     createHash('sha256').update(ocrSample).digest('hex'),
     'bd1c73417a7c069301fbc6ace74dac7bb42824002e0d55d9ec7fb94c544626e5',
   );
+const smallLayout = smallOcr
+  ? { left: 48, tops: [20, 255, 490, 725], stride: 90, width: 360, bandHeight: 80 }
+  : null;
+let smallReference = null;
+if (smallLayout) {
+  assert.equal(
+    createHash('sha256').update(ocrSample).digest('hex'),
+    '9d3b2fd261578e0c46daca10ce8b11ef8444b0a8fc6ebe26a7fb89bd661f372a',
+  );
+  const reference = fs.readFileSync(
+    path.join(
+      directory,
+      'pdf-fixtures-2a748343591e420bb9db1431f80cec68/ocr-layout-expectation.json',
+    ),
+  );
+  assert.equal(
+    createHash('sha256').update(reference).digest('hex'),
+    'd4d589d255db03c311bee10d63f9543d1b446f3acefc8d314612b4cc3a95b767',
+  );
+  smallReference = JSON.parse(reference).small.expectedInOrder;
+}
 const artSample = publicArt
   ? fs.readFileSync(path.join(directory, 'workspace-native-mvtcc4/public-bubble-2.png'))
   : null;
@@ -257,13 +282,26 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   if (ocrSample && request.method === 'GET' && request.url === '/fixture-ocr') {
+    const ocrImage = smallLayout
+      ? '<img id="ocr-asset" src="/fixture-ocr.png" hidden>' +
+        `<div id="ocr-fixture" style="width:${smallLayout.width}px">` +
+        smallLayout.tops
+          .map(
+            (top) =>
+              `<div style="height:${smallLayout.stride}px"><div style="width:${smallLayout.width}px;height:${smallLayout.bandHeight}px;background:url('/fixture-ocr.png') -${smallLayout.left}px -${top}px no-repeat"></div></div>`,
+          )
+          .join('') +
+        '</div>'
+      : '<img id="ocr-fixture" src="/fixture-ocr.png" style="display:block;width:' +
+        (verticalOcr ? '460px' : '860px') +
+        '">';
     response
       .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       .end(
         '<meta charset="utf-8"><link rel="icon" href="data:,"><title>本机识别夹具</title>' +
-          '<body style="background:white"><img id="ocr-fixture" src="/fixture-ocr.png" style="display:block;width:' +
-          (verticalOcr ? '460px' : '860px') +
-          '"></body>',
+          '<body style="background:white">' +
+          ocrImage +
+          '</body>',
       );
     return;
   }
@@ -486,6 +524,7 @@ try {
     localWhisper,
     localOcr,
     ocrText,
+    smallOcr: smallLayout ? { ...smallLayout, reference: smallReference } : null,
     requestCount,
     sha256: createHash('sha256').update(fs.readFileSync(builtMain)).digest('hex'),
   };
@@ -577,6 +616,7 @@ try {
           ]
         : []),
       ...(localOcr ? ['localOcrPreview', 'localOcrTextOnly'] : []),
+      ...(smallOcr ? ['localOcrSmallBoxes'] : []),
       ...(publicComic ? ['publicComicViewport', 'publicComicEntirePage', 'publicComicQueue'] : []),
       ...(publicWave ? [publicPlaybackOnly ? 'publicWavePlayback' : 'publicWaveImport'] : []),
       ...(publicArt ? ['publicBubbleText', 'publicBubbleMask', 'publicBubbleToggle'] : []),

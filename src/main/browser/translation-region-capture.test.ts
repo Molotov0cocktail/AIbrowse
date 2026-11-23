@@ -47,6 +47,7 @@ function image(width: number, height: number, scaleFactor = 1) {
     getScaleFactors: () => [scaleFactor],
     getSize: () => ({ width, height }),
     toPNG: vi.fn(() => png),
+    toBitmap: vi.fn(() => Buffer.alloc(4 * width * height, 255)),
     crop: vi.fn((rect: Electron.Rectangle) => image(rect.width, rect.height)),
   };
 }
@@ -75,7 +76,7 @@ function fixture(
   const raster = image(400, 300);
   const decode = vi.fn(() => raster as unknown as NativeImage);
   const service = new TranslationRegionCapture(target, decode, resolveVision, recognizeLocal);
-  return { service, contents, capturePage, release, raster };
+  return { service, contents, capturePage, release, raster, decode };
 }
 
 it('本机识别只取当前裁片，识别文字发送使用绑定原文并完全不调用图像服务', async () => {
@@ -158,6 +159,47 @@ const rightColumn = {
   source: '午前九時に集合',
   confidence: 'clear' as const,
 };
+
+it.skipIf(process.platform !== 'win32')(
+  '圈选本机识别收紧同一裁片的小字框并保留文字，以及原裁片发送边界',
+  async () => {
+    const row = {
+      x: 100,
+      y: 100,
+      width: 500,
+      height: 320,
+      source: 'Small type',
+      confidence: 'clear' as const,
+    };
+    const local = vi.fn(async () => [row]);
+    const { service, capturePage, decode } = fixture(undefined, local);
+    capturePage.mockResolvedValue(image(400, 300));
+    expect(await service.start(id, tabId, 'ui', open)).toMatchObject({ ok: true });
+    const crop = service.crop({ id, rect: { x: 80, y: 50, width: 200, height: 100 } }, 'ui', open);
+    if (!crop.ok) throw new Error('测试裁片未准备');
+    const pixels = image(100, 32);
+    const bitmap = Buffer.alloc(4 * 100 * 32, 255);
+    for (let y = 8; y < 25; y++)
+      for (let x = 8; x < 92; x++) bitmap.writeUInt32LE(0xff000000, 4 * (y * 100 + x));
+    pixels.toBitmap.mockReturnValue(bitmap);
+    const decoded = image(200, 100);
+    decoded.crop.mockReturnValue(pixels);
+    decode.mockReturnValueOnce(decoded as unknown as NativeImage);
+    expect(
+      await service.recognize({ id, selectionId: crop.image.selectionId }, 'ui', open),
+    ).toEqual({
+      ok: true,
+      boxes: [{ ...row, x: 130, y: 160, width: 440, height: 210 }],
+    });
+    expect(decoded.crop).toHaveBeenCalledExactlyOnceWith({ x: 20, y: 10, width: 100, height: 32 });
+    expect(local).toHaveBeenCalledExactlyOnceWith(
+      Buffer.from(crop.image.png.split(',')[1], 'base64'),
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
+    service.clear();
+  },
+);
 
 it('可判定的日文纵列从右向左预览，确认时发送同一顺序且图像留在本机', async () => {
   const raw = Object.freeze([leftColumn, rightColumn]);

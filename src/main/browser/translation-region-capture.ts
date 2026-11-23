@@ -4,6 +4,7 @@ import type { NativeImage, Size } from 'electron';
 import type { UserDocumentBinding } from '../translation/document-leases';
 import { comicSourceScript, comicSourceWorldId } from './comic-site-source';
 import { qualifiedComicChapter } from '../../shared/translation-comic-site';
+import { refineSmallTextBounds } from './local-ocr-text-bounds';
 import {
   translationRegionLimits as limits,
   groupRecognizedBubble,
@@ -30,6 +31,7 @@ interface CaptureSession {
   id: string;
   owner: string;
   target: RegionCaptureTarget;
+  mode: 'viewport' | 'comic';
   image?: { raster: NativeImage; width: number; height: number };
   selected?: {
     id: string;
@@ -201,6 +203,7 @@ export class TranslationRegionCapture {
       id,
       owner,
       target,
+      mode,
       dispose: () => {
         clearTimeout(timer);
         document.signal.removeEventListener('abort', cancel);
@@ -365,8 +368,26 @@ export class TranslationRegionCapture {
       if (current() && !signal.aborted && boxes) {
         const size = pngSize(png);
         const ordered = size ? orderLocalRecognition(boxes, size) : boxes;
-        selected.recognized = ordered;
-        return { ok: true, boxes: ordered };
+        let recognized = ordered;
+        if (size && session.mode === 'viewport' && process.platform === 'win32') {
+          let raster: NativeImage | undefined;
+          const refined = refineSmallTextBounds(ordered, size, (rect) => {
+            raster ??= this.decode(png);
+            const decoded = raster.getSize(1);
+            if (decoded.width !== size.width || decoded.height !== size.height)
+              return Buffer.alloc(0);
+            return raster.crop(rect).toBitmap({ scaleFactor: 1 });
+          });
+          if (
+            refined !== ordered &&
+            groupRecognizedBubble(refined)?.source === groupRecognizedBubble(ordered)?.source
+          )
+            recognized = refined;
+        }
+        if (current() && !signal.aborted) {
+          selected.recognized = recognized;
+          return { ok: true, boxes: recognized };
+        }
       }
     } catch {
       // Local runtime paths and engine output belong only in the task.
