@@ -12,6 +12,7 @@ import { SafeStorageCipher } from '../../../src/main/ai/safe-storage-cipher';
 interface Control {
   version: 1;
   mode: 'baseline' | 'candidate' | 'feasibility' | 'long' | 'fixed-long' | 'turnover';
+  activationDiagnostic?: true;
   durationMs: number;
   deadlineEpochMs: number;
   externalProviderStatus:
@@ -32,6 +33,8 @@ if (
   control.durationMs > 7_200_000 ||
   (control.mode === 'fixed-long' && control.durationMs !== 7_200_000) ||
   (control.mode === 'turnover' && control.durationMs !== 1_080_000) ||
+  (control.activationDiagnostic !== undefined &&
+    (control.activationDiagnostic !== true || control.mode !== 'feasibility')) ||
   ![
     'not-run-credential-file-missing',
     'not-run-credential-file-present-has-key-not-checked',
@@ -299,6 +302,49 @@ function bindExclusiveRenderer(tabId: string, expected: TabExpectation): Rendere
     rendererPid,
     documentId: expected.documentId,
     urlHash: sha(expectedUrl),
+  };
+}
+
+function rendererWorkingSet(pid: number): number {
+  const memory = app.getAppMetrics().find((member) => member.pid === pid)?.memory.workingSetSize;
+  need(
+    typeof memory === 'number' && Number.isSafeInteger(memory) && memory >= 0,
+    '激活诊断缺少确切renderer驻留量',
+  );
+  return memory;
+}
+
+async function measureActivationPhases(
+  tabId: string,
+  expected: TabExpectation,
+  binding: RendererBinding,
+  sequence: number,
+) {
+  const slot = sequence % 10;
+  const takeSnapshot = (slot + Math.floor(sequence / 10)) % 2 === 0;
+  const beforeKiB = rendererWorkingSet(binding.rendererPid);
+  const started = performance.now();
+  need(
+    (await evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`)) === true,
+    '激活诊断标签绑定失效',
+  );
+  const activationMs = performance.now() - started;
+  await sleep(500);
+  const activatedKiB = rendererWorkingSet(binding.rendererPid);
+  if (takeSnapshot) await measureSnapshot(tabId, expected);
+  await sleep(500);
+  const settledKiB = rendererWorkingSet(binding.rendererPid);
+  const observed = bindExclusiveRenderer(tabId, expected);
+  need(JSON.stringify(observed) === JSON.stringify(binding), '激活诊断文档或renderer身份漂移');
+  return {
+    slot,
+    takeSnapshot,
+    rendererPid: binding.rendererPid,
+    beforeKiB,
+    activatedKiB,
+    settledKiB,
+    activationMs,
+    snapshotMs: takeSnapshot ? snapshots.at(-1)!.latencyMs : null,
   };
 }
 async function waitForRendererRetirement(binding: RendererBinding): Promise<void> {
@@ -572,13 +618,15 @@ async function runSteady(): Promise<void> {
     '10 Tab ready',
   );
   for (const tabId of tabIds) await measureSnapshot(tabId, tabExpectations.get(tabId));
+  const activationDiagnostic = control.activationDiagnostic === true;
+  const activationPhases: Array<Awaited<ReturnType<typeof measureActivationPhases>>> = [];
   const initialRendererBindings =
-    control.mode === 'fixed-long' || control.mode === 'turnover'
+    control.mode === 'fixed-long' || control.mode === 'turnover' || activationDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
       : [];
   const workloadStart = performance.now();
   let nextResource = workloadStart;
-  let nextInteraction = workloadStart + 60_000;
+  let nextInteraction = workloadStart + (activationDiagnostic ? 30_000 : 60_000);
   let nextNavigate = workloadStart + 600_000;
   let nextRecreate = workloadStart + 900_000;
   let nextTurnover = workloadStart + 60_000;
@@ -600,15 +648,29 @@ async function runSteady(): Promise<void> {
       });
       nextResource += 10_000;
     }
-    if (now >= nextInteraction) {
-      const tabId = tabIds[interactionIndex++ % tabIds.length]!;
-      await evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`);
-      await measureSnapshot(tabId, tabExpectations.get(tabId));
+    if (now >= nextInteraction && (!activationDiagnostic || interactionIndex < 20)) {
+      const slot = interactionIndex % tabIds.length;
+      const tabId = tabIds[slot]!;
+      const expected = tabExpectations.get(tabId)!;
+      if (activationDiagnostic) {
+        activationPhases.push(
+          await measureActivationPhases(
+            tabId,
+            expected,
+            initialRendererBindings[slot]!,
+            interactionIndex,
+          ),
+        );
+      } else {
+        await evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`);
+        await measureSnapshot(tabId, expected);
+      }
+      interactionIndex++;
       interactionEvents.push({
         elapsedMs: performance.now() - workloadStart,
         tabIdHash: sha(tabId),
       });
-      nextInteraction += 60_000;
+      nextInteraction += activationDiagnostic ? 10_000 : 60_000;
     }
     if (control.mode === 'long' && now >= nextNavigate) {
       generation += 1;
@@ -762,11 +824,12 @@ async function runSteady(): Promise<void> {
     '最终Tab所有权不符',
   );
   if (control.mode === 'turnover') need(turnoverEvents.length === 20, '周转事件覆盖不足');
+  if (activationDiagnostic) need(activationPhases.length === 20, '激活诊断覆盖不足');
   const finalRendererBindings =
-    control.mode === 'fixed-long' || control.mode === 'turnover'
+    control.mode === 'fixed-long' || control.mode === 'turnover' || activationDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
       : [];
-  if (control.mode === 'fixed-long')
+  if (control.mode === 'fixed-long' || activationDiagnostic)
     need(
       JSON.stringify(initialRendererBindings) === JSON.stringify(finalRendererBindings),
       '固定场renderer所有权漂移',
@@ -786,6 +849,7 @@ async function runSteady(): Promise<void> {
     snapshots,
     ownershipEvents,
     interactionEvents,
+    ...(activationDiagnostic ? { activationPhases } : {}),
     navigationEvents,
     initialRendererBindings,
     finalRendererBindings,
