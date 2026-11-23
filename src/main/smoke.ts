@@ -3211,7 +3211,18 @@ export async function runAiUiScenarios(
           5000,
           '矩阵 9：新建标签页后应有 2 个标签页',
         );
-        await typeIntoAddressBar(uiWc, pages.simpleUrl);
+        await waitFor(
+          async () => (await uiCount(uiWc, '.start-search input')) === 1,
+          5000,
+          '矩阵 9：新标签页未显示起始页输入框',
+        );
+        await typeIntoUiInput(uiWc, '.start-search input', pages.simpleUrl);
+        await waitFor(
+          async () => (await uiCount(uiWc, '.start-search button:enabled')) === 1,
+          5000,
+          '矩阵 9：起始页打开按钮仍不可用',
+        );
+        await clickUi(uiWc, '.start-search button:enabled');
         await waitActiveUrl(pages.simpleUrl, '矩阵 9：第二个标签页的受控网页未就绪');
         await waitForMatrix9Bounds(
           (bounds) =>
