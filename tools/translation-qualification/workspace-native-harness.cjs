@@ -473,12 +473,15 @@ async function run(win) {
         report.network.provider === 6,
     );
     await action('使用本机 Whisper 转写');
+    const endTime = input.localWhisperEof ? '00:00:07,920' : '00:00:05,440';
+    const phrase = input.localWhisperEof ? 'global warming' : 'satellite';
     const localTranscript = await wait(
       '真实本机转写样本',
       () =>
         js(`(() => {
       const text = document.querySelector('.translation-workspace textarea[aria-label="字幕结果"]')?.value ?? '';
-      return text.includes('00:00:00,000 --> 00:00:05,440') && text.toLowerCase().includes('satellite') ? text : null;
+      return text.includes(${JSON.stringify('00:00:00,000 --> ' + endTime)}) &&
+        text.toLowerCase().includes(${JSON.stringify(phrase)}) ? text : null;
     })()`),
       25_000,
     );
@@ -493,6 +496,13 @@ async function run(win) {
       (await wait('本机字幕保存', async () => (await text()).includes('字幕已保存。'))) &&
         fs.readFileSync(destination, 'utf8') === localTranscript,
     );
+    if (input.localWhisperEof) {
+      report.localEofEndTime = endTime;
+      report.localEofSourceSha256 = createHash('sha256')
+        .update(fs.readFileSync(path.join(root, 'spoken-fixture.wav')))
+        .digest('hex');
+      persist();
+    }
   }
 
   if (input.pdfFixtures) {

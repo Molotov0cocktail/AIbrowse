@@ -21,16 +21,23 @@ const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
 const verticalOcr = process.argv[3] === '--vertical-ocr';
 const smallOcr = process.argv[3] === '--small-ocr';
+const localWhisperEof = process.argv[3] === '--local-whisper-eof';
 assert(
   (process.argv.length <= 3 ||
     (process.argv.length === 4 &&
-      (publicComic || publicWave || publicArt || probeCompositor || verticalOcr || smallOcr))) &&
+      (publicComic ||
+        publicWave ||
+        publicArt ||
+        probeCompositor ||
+        verticalOcr ||
+        smallOcr ||
+        localWhisperEof))) &&
     /^--dpi=(100|125)$/.test(dpiArgument),
 );
 const deviceScale = Number(dpiArgument.slice(6)) / 100;
 const directory = path.join(repository, 'log/translation-integration-20261107');
 fs.mkdirSync(directory, { recursive: true });
-const localWhisperEnabled = process.env.AIBROWSE_NATIVE_LOCAL_WHISPER === '1';
+const localWhisperEnabled = localWhisperEof || process.env.AIBROWSE_NATIVE_LOCAL_WHISPER === '1';
 const sttEvidence = path.join(repository, 'log/stt-assessment-20261107');
 const localWhisper = localWhisperEnabled
   ? {
@@ -60,6 +67,7 @@ assert(!publicComic || (!pdfFixtures && !localOcr));
 assert(!publicArt || localOcr);
 assert(!verticalOcr || !pdfFixtures);
 assert(!smallOcr || (!pdfFixtures && deviceScale === 1));
+assert(!localWhisperEof || (!pdfFixtures && !localOcr && deviceScale === 1));
 if (pdfFixtures) {
   assert(
     path.dirname(pdfFixtures) === directory &&
@@ -526,6 +534,7 @@ try {
     probeCompositor,
     pdfFixtures: !!pdfFixtures,
     localWhisper,
+    localWhisperEof,
     localOcr,
     ocrText,
     smallOcr: smallLayout ? { ...smallLayout, reference: smallReference } : null,
@@ -538,12 +547,19 @@ try {
   fs.writeFileSync(path.join(root, 'private-long-audio-fixture.wav'), longPcm);
   if (localWhisper) {
     const prepared = path.join(sttEvidence, 'prepared-v2');
+    const id = localWhisperEof ? 'en_us-1510' : 'en_us-1548';
     const sample = JSON.parse(
       fs.readFileSync(path.join(prepared, 'manifest.json'), 'utf8'),
-    ).samples.find(({ id }) => id === 'en_us-1548');
-    const audio = fs.readFileSync(path.join(prepared, 'samples/en_us-1548.wav'));
+    ).samples.find((item) => item.id === id);
+    if (localWhisperEof)
+      assert.equal(
+        sample.sha256,
+        '63b2188b0dc3bd9e7c7f502bf41dcf8cef261bedd0cf89a5aafca8d192457b4b',
+      );
+    const audio = fs.readFileSync(path.join(prepared, 'samples', id + '.wav'));
     assert(
-      audio.length === 209324 && createHash('sha256').update(audio).digest('hex') === sample.sha256,
+      audio.length === (localWhisperEof ? 253484 : 209324) &&
+        createHash('sha256').update(audio).digest('hex') === sample.sha256,
     );
     fs.writeFileSync(path.join(root, 'spoken-fixture.wav'), audio);
   }
