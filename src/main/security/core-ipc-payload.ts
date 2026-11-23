@@ -1,4 +1,18 @@
 import { IPC } from '../../shared/types/ipc';
+import { isPanelBoundsPayload, isPanelClosePayload } from '../../shared/types/translation-panel';
+import {
+  isPdfWorkspaceRequest,
+  isPdfWorkspaceRecognizeRequest,
+  isPdfWorkspaceExportRequest,
+  isWorkspaceTabRequest,
+  isTranslationWorkspaceRequest,
+  isWorkspaceJobReference,
+} from '../../shared/types/translation-workspace';
+import {
+  isRegionCropRequest,
+  isRegionSelectionReference,
+  isRegionTranslateRequest,
+} from '../../shared/types/translation-region';
 import { isThemeColor } from '../../shared/theme-colors';
 import {
   isCreateTabGroupPayload,
@@ -104,7 +118,43 @@ const schemas: Readonly<Record<string, readonly string[]>> = {
 
 /** Domain adapters retain their stricter value and budget validation. */
 export function validateCoreIpcPayload(channel: string, payload: unknown): boolean {
-  if (channel === IPC.QualifiedScriptsList || channel === IPC.QualifiedScriptsMenu)
+  if (channel === IPC.TranslationWorkspaceRun) return isTranslationWorkspaceRequest(payload);
+  if (channel === IPC.PdfWorkspaceRead) return isPdfWorkspaceRequest(payload);
+  if (channel === IPC.PdfWorkspaceRecognize) return isPdfWorkspaceRecognizeRequest(payload);
+  if (channel === IPC.PdfWorkspaceExport) return isPdfWorkspaceExportRequest(payload);
+  if (
+    channel === IPC.SubtitleClockStart ||
+    channel === IPC.WebAudioImport ||
+    channel === IPC.TranslationRegionStart ||
+    channel === IPC.TranslationComicStart
+  )
+    return isWorkspaceTabRequest(payload);
+  if (channel === IPC.TranslationRegionCrop) return isRegionCropRequest(payload);
+  if (channel === IPC.TranslationRegionRecognize) return isRegionSelectionReference(payload);
+  if (channel === IPC.TranslationRegionTranslate || channel === IPC.TranslationRegionTranslateText)
+    return isRegionTranslateRequest(payload);
+  if (
+    channel === IPC.TranslationWorkspaceCancel ||
+    channel === IPC.TranslationWorkspaceSave ||
+    channel === IPC.SubtitleClockRead ||
+    channel === IPC.SubtitleClockCancel ||
+    channel === IPC.WebAudioImportCancel ||
+    channel === IPC.PdfWorkspaceCancel ||
+    channel === IPC.PdfWorkspaceRelease ||
+    channel === IPC.TranslationRegionValid ||
+    channel === IPC.TranslationRegionDiscard ||
+    channel === IPC.TranslationRegionCancel
+  )
+    return isWorkspaceJobReference(payload);
+  if (channel === IPC.TranslationByokReturn) return payload === undefined;
+  if (channel === IPC.TranslationPanelState) return payload === undefined;
+  if (channel === IPC.TranslationPanelBounds) return isPanelBoundsPayload(payload);
+  if (channel === IPC.TranslationPanelClose) return isPanelClosePayload(payload);
+  if (
+    channel === IPC.QualifiedScriptsList ||
+    channel === IPC.QualifiedScriptsMenu ||
+    channel === IPC.TranslationOpen
+  )
     return payload === undefined;
   if (
     [

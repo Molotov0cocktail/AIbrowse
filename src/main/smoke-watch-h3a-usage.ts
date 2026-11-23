@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { canonicalH3aManifest, H3A_MANIFEST, H3A_MANIFEST_CONTENT_HASH } from './smoke-watch-h3a';
+import { writeH3aJson } from './smoke-watch-h3a-evidence';
 
 export interface H3aHistoricalUsageSource {
   id: string;
@@ -517,12 +518,7 @@ export class H3aWorkflowUsageLedger {
   }
 
   private persist(): void {
-    const temporary = `${this.ledgerPath}.${process.pid}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(this.state, null, 2)}\n`, {
-      encoding: 'utf8',
-      flag: 'w',
-    });
-    renameSync(temporary, this.ledgerPath);
+    writeH3aJson(this.ledgerPath, this.state);
   }
 
   private isValidStored(

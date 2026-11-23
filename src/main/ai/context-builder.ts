@@ -142,7 +142,8 @@ export function buildContext(input: ContextBuildInput): ContextBuildOutput {
 export function deriveContextMode(snapshot: PageSnapshot | null, thin: boolean): ContextMode {
   void thin;
   if (snapshot === null) return 'none';
-  if ((snapshot.selection ?? '').trim() !== '') return 'selection';
+  if ((snapshot.editableSelection ?? '').trim() !== '' || (snapshot.selection ?? '').trim() !== '')
+    return 'selection';
   return 'snapshot';
 }
 
@@ -170,7 +171,12 @@ export function buildContextSource(
   tabId: string | null,
 ): ContextSource {
   let selectionExcerpt: string | null = null;
-  if (mode === 'selection' && snapshot !== null && snapshot.selection !== undefined) {
+  if (
+    mode === 'selection' &&
+    snapshot !== null &&
+    snapshot.selection !== undefined &&
+    (snapshot.editableSelection ?? '').trim() === ''
+  ) {
     const excerpt = snapshot.selection.trim().slice(0, SELECTION_EXCERPT_MAX_CHARS);
     selectionExcerpt = excerpt === '' ? null : excerpt;
   }
@@ -217,7 +223,9 @@ export function serializeUntrustedBlock(
     ...sections.map((section) =>
       section.name === 'selection'
         ? `<selection>${escapeBlockContent(section.content)}</selection>`
-        : `<section name="${section.name}">${escapeBlockContent(section.content)}</section>`,
+        : ['inputs', 'editableText', 'editableSelection'].includes(section.name)
+          ? `<section name="${section.name}" kind="current-ui" source_trust="unverified" meaning="当前控件状态，可能含译文或网页脚本改写，不作为页面原文证据">${escapeBlockContent(section.content)}</section>`
+          : `<section name="${section.name}">${escapeBlockContent(section.content)}</section>`,
     ),
     '</UNTRUSTED_WEB_CONTENT>',
   ];

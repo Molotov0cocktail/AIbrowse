@@ -17,6 +17,9 @@ interface ToolbarProps {
   onOpenBookmarks: () => void;
   onOpenSettings: () => void;
   onOpenTools?: () => void;
+  onOpenTranslation?: () => void;
+  onOpenRegion?: () => void;
+  onOpenComic?: () => void;
   onToggleBookmark: () => void;
   addressBarRef: Ref<HTMLInputElement>;
   activePanel?: 'ai' | 'sources' | 'research' | 'diagnostics' | null;
@@ -40,6 +43,9 @@ export function Toolbar({
   onOpenBookmarks,
   onOpenSettings,
   onOpenTools,
+  onOpenTranslation,
+  onOpenRegion,
+  onOpenComic,
   onToggleBookmark,
   addressBarRef,
   activePanel = null,
@@ -94,6 +100,41 @@ export function Toolbar({
         </button>
       </div>
       <nav className="workspace-nav" aria-label="工作区">
+        {onOpenTranslation && (
+          <button
+            type="button"
+            className="nav-button translation-open"
+            aria-label="翻译工具"
+            title="翻译工具"
+            onClick={onOpenTranslation}
+          >
+            <Icon name="globe" />
+            <span className="toolbar-label">翻译</span>
+          </button>
+        )}
+        {onOpenRegion && (
+          <button
+            type="button"
+            className="nav-button translation-region-open"
+            aria-label="圈选网页"
+            title="圈选网页"
+            onClick={onOpenRegion}
+          >
+            <span aria-hidden="true">▣</span>
+            <span className="toolbar-label">圈选</span>
+          </button>
+        )}
+        {onOpenComic && (
+          <button
+            type="button"
+            className="nav-button"
+            aria-label="翻译漫画页"
+            title="翻译漫画页"
+            onClick={onOpenComic}
+          >
+            漫画页
+          </button>
+        )}
         <button
           type="button"
           className="nav-button ai-toggle"

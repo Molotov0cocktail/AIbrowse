@@ -183,28 +183,17 @@ function classifyIpv4(address: string): IpCategory {
 
 /** IPv6 解析为 8 个 16-bit 组（isIP 已验证格式，此处防御性返回 null）。 */
 function parseIpv6Groups(address: string): number[] | null {
-  const lower = address.toLowerCase();
-  const doubleColon = lower.indexOf('::');
-  let head = lower;
-  let tailParts: string[] = [];
-  if (doubleColon !== -1) {
-    head = lower.slice(0, doubleColon);
-    const tail = lower.slice(doubleColon + 2);
-    tailParts = tail === '' ? [] : tail.split(':');
-  }
-  const headParts = head === '' ? [] : head.split(':');
-  const groups: number[] = [];
-  for (const part of [...headParts, ...tailParts]) {
-    if (part === '') return null;
-    const value = parseInt(part, 16);
-    if (!Number.isFinite(value)) return null;
-    groups.push(value);
-  }
-  const missing = 8 - groups.length;
-  if (missing < 0) return null;
-  for (let i = 0; i < missing; i += 1) groups.push(0);
-  if (groups.length !== 8) return null;
-  return groups;
+  const parts = address.split('::');
+  if (parts.length > 2) return null;
+  const groups = (part: string) =>
+    part ? part.split(':').map((value) => Number.parseInt(value, 16)) : [];
+  const head = groups(parts[0]);
+  const tail = groups(parts[1] ?? '');
+  if (![...head, ...tail].every(Number.isFinite)) return null;
+  if (parts.length === 1) return head.length === 8 ? head : null;
+  const missing = 8 - head.length - tail.length;
+  // The omitted groups sit between the explicit prefix and suffix.
+  return missing > 0 ? [...head, ...Array<number>(missing).fill(0), ...tail] : null;
 }
 
 /**

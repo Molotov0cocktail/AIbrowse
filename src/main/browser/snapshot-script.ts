@@ -6,7 +6,10 @@
 // 约束：函数必须自包含（不引用任何模块级标识符，序列化后独立运行）.
 /// <reference lib="dom" />
 
-function collectSnapshot(): unknown {
+import type { SourceProjectionEntry } from '../translation/source-projection-reader';
+import type { SourceStructureNode } from '../translation/source-projection-structure';
+
+function collectSnapshot(projection?: SourceProjectionEntry[]): unknown {
   'use strict';
 
   // ---------- 限额（§8.2，与 normalize 的第二道校验一致） ----------
@@ -28,75 +31,167 @@ function collectSnapshot(): unknown {
     const doc = document;
     const win = window;
 
-    // ---------- elementId 双层映射（§8.4）：属性烙印 + 每次快照重建的有界 Map ----------
-    // elementMap 仅包含本次快照的交互元素；usedIds 保证一次快照内 id 唯一（页面篡改重复属性时重分配）.
+    const mapped = new Map<Node, SourceProjectionEntry>();
+    let editableText = '';
+    let editableSelection = '';
+    if (projection) {
+      for (const entry of projection) {
+        if (entry.mode === 'current-ui') {
+          editableText = entry.text;
+          editableSelection = entry.selection;
+          continue;
+        }
+        let node: Node = doc;
+        for (const index of entry.path) {
+          const child = node.childNodes.item(index);
+          if (!child) throw new Error('原文投影节点路径失效');
+          node = child;
+        }
+        if (entry.mode === 'text' && node.nodeType !== Node.TEXT_NODE)
+          throw new Error('原文投影节点类型失效');
+        if (
+          entry.mode === 'attribute' &&
+          (entry.name === 'title'
+            ? !(node instanceof HTMLTitleElement)
+            : !(node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement))
+        )
+          throw new Error('原文属性节点类型失效');
+        mapped.set(node, entry);
+      }
+    }
+    const excluded = (node: Node): boolean => {
+      for (let current: Node | null = node; current; current = current.parentNode) {
+        const mode = mapped.get(current)?.mode;
+        if (mode === 'exclude' || (mode === 'structure' && current !== node)) return true;
+      }
+      return false;
+    };
+    let traversed = 0;
+    let sourceInteractionOmitted = false;
+    const virtualText = (nodes: SourceStructureNode[], visible = false, depth = 0): string => {
+      if (depth >= 128) throw Error('原文结构深度预算耗尽');
+      let text = '';
+      for (const node of nodes) {
+        if (++traversed > 200000) throw Error('原文采集遍历预算耗尽');
+        if (visible && !node.visible) continue;
+        text +=
+          node.kind === 'text'
+            ? node.text
+            : virtualText(node.children, visible, depth + 1) +
+              (visible && (node.block || node.tag === 'BR') ? ' ' : '');
+        if (text.length > 200000) throw Error('原文采集字符预算耗尽');
+      }
+      return text;
+    };
+    const virtualElements: {
+      node: Extract<SourceStructureNode, { kind: 'element' }>;
+      target: Node;
+    }[] = [];
+    const visitVirtual = (nodes: SourceStructureNode[], target: Node) => {
+      for (const node of nodes) {
+        if (!node.visible) continue;
+        if (node.kind === 'element') {
+          virtualElements.push({ node, target });
+          visitVirtual(node.children, target);
+        }
+      }
+    };
+    for (const [target, entry] of mapped)
+      if (entry.mode === 'structure') visitVirtual(entry.forest, target);
+    const sourceText = (node: Node, visible = false, depth = 0): string => {
+      if (++traversed > 200000 || depth > 256) throw new Error('原文采集遍历预算耗尽');
+      if (excluded(node)) return '';
+      const entry = mapped.get(node);
+      if (entry?.mode === 'attribute' && entry.name === 'title') {
+        if (
+          visible &&
+          node instanceof Element &&
+          (isSkippable(node, true) || win.getComputedStyle(node).visibility !== 'visible')
+        )
+          return '';
+        return entry.text;
+      }
+      if (entry?.mode === 'structure') {
+        if (
+          visible &&
+          node instanceof Element &&
+          (isSkippable(node, true) || win.getComputedStyle(node).visibility !== 'visible')
+        )
+          return '';
+        return virtualText(entry.forest, visible);
+      }
+      if (node.nodeType === Node.TEXT_NODE) {
+        if (visible) {
+          const range = doc.createRange();
+          range.selectNodeContents(node);
+          if (!range.getClientRects().length) return '';
+          if (
+            node.parentElement &&
+            win.getComputedStyle(node.parentElement).visibility !== 'visible'
+          )
+            return '';
+        }
+        return entry?.text ?? node.nodeValue ?? '';
+      }
+      if (
+        visible &&
+        node instanceof Element &&
+        (isSkippable(node) || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE)$/.test(node.tagName))
+      )
+        return '';
+      let result = '';
+      for (const child of node.childNodes) {
+        result += sourceText(child, visible, depth + 1);
+        if (result.length > 200000) throw new Error('原文采集字符预算耗尽');
+      }
+      if (
+        visible &&
+        node instanceof Element &&
+        (node.tagName === 'BR' ||
+          !['inline', 'contents', 'inline-block'].includes(win.getComputedStyle(node).display))
+      )
+        result += ' ';
+      return result;
+    };
+
+    // Only the private reader state can reuse an id, and only for the same live node.
     const elementMap = new Map<number, Element>();
-
-    // 扫描页面已有烙印，取最大 n（跨快照续用计数器；被篡改成非法值的属性不参与）
-    let maxExistingId = -1;
-    const branded = doc.querySelectorAll('[data-aibrowse-el]');
-    for (const el of branded) {
-      const match = /^(\d{1,10})$/.exec(el.getAttribute('data-aibrowse-el') ?? '');
-      if (match !== null) {
-        const n = Number(match[1]);
-        if (n > maxExistingId) maxExistingId = n;
+    const projectedLinks = new Map<number, { element: HTMLAnchorElement; href: string }>();
+    const nodeIds = new WeakMap<Element, number>();
+    const stored = (
+      win as typeof win & {
+        __aibrowsePage?: {
+          nextId: number;
+          elementMap: Map<number, Element>;
+        };
       }
-    }
-
-    // 优先信任本机制自己的持久计数器（__aibrowsePage），其次按烙印最大值续用
-    let nextId = maxExistingId + 1;
-    try {
-      const stored = (win as { __aibrowsePage?: unknown }).__aibrowsePage;
-      if (typeof stored === 'object' && stored !== null) {
-        const n = (stored as { nextId?: unknown }).nextId;
-        if (typeof n === 'number' && Number.isInteger(n) && n >= 0) {
-          nextId = Math.min(n, MAX_ELEMENT_ID);
-        }
-      }
-    } catch {
-      // 页面可能封死属性读取（敌手行为）：忽略，回退到烙印扫描结果
-    }
-    if (nextId > MAX_ELEMENT_ID) nextId = 0;
-    // 防碰撞：预置烙印未达顶格时从 maxExistingId+1 继续；敌手预置顶格烙印
-    // （maxExistingId = MAX）无法继续递增 → 回绕到 0，由分配循环跳过已用 id
-    if (nextId < maxExistingId + 1 && maxExistingId + 1 <= MAX_ELEMENT_ID) {
-      nextId = maxExistingId + 1;
-    }
-
+    ).__aibrowsePage;
+    let nextId = stored?.nextId ?? 0;
+    if (!Number.isSafeInteger(nextId) || nextId < 0 || nextId > MAX_ELEMENT_ID + 1)
+      throw Error('交互元素身份计数已失效');
+    if (stored?.elementMap) for (const [id, element] of stored.elementMap) nodeIds.set(element, id);
     function elementIdOf(el: Element): string {
-      const attrMatch = /^(\d{1,10})$/.exec(el.getAttribute('data-aibrowse-el') ?? '');
-      if (attrMatch !== null) {
-        const n = Number(attrMatch[1]);
-        if (!elementMap.has(n)) {
-          elementMap.set(n, el);
-          return `el-${n}`;
-        }
-        if (elementMap.get(n) === el) {
-          // 同一元素跨集合复用（如 a[role=button]、input[type=button] 同时进入 buttons/inputs）：
-          // 复用已烙印的 id，保持「一次快照内 id ↔ 元素一一对应」与跨快照稳定
-          return `el-${n}`;
-        }
-        // 不同元素共用同一烙印（页面篡改重复属性）→ 落入下方重新分配
+      const previous = nodeIds.get(el);
+      if (previous !== undefined) {
+        elementMap.set(previous, el);
+        return `el-${previous}`;
       }
-      let n = nextId;
-      if (n > MAX_ELEMENT_ID) n = 0;
-      while (elementMap.has(n)) {
-        n++;
-        if (n > MAX_ELEMENT_ID) n = 0; // 回绕（元素数有界，不会无限循环）
-      }
-      elementMap.set(n, el);
-      nextId = n >= MAX_ELEMENT_ID ? 0 : n + 1;
+      if (nextId > MAX_ELEMENT_ID) throw Error('交互元素身份预算耗尽');
+      const id = nextId++;
+      nodeIds.set(el, id);
+      elementMap.set(id, el);
       try {
-        el.setAttribute('data-aibrowse-el', String(n)); // 幂等写回（§8.3 唯一写操作）
+        if (!projection) el.setAttribute('data-aibrowse-el', String(id));
       } catch {
-        // 只读/异常元素：本次快照内 id 仍有效（Map 持有），仅不持久
+        /* The attribute is optional diagnostics, never an identity authority. */
       }
-      return `el-${n}`;
+      return `el-${id}`;
     }
 
     // ---------- 通用工具 ----------
     const truncated: string[] = [];
-    const textOf = (el: Element): string => (el.textContent ?? '').trim().replace(/\s+/g, ' ');
+    const textOf = (el: Element): string =>
+      (projection ? sourceText(el) : (el.textContent ?? '')).trim().replace(/\s+/g, ' ');
     const cap = (s: string, n: number, channel: string): string => {
       if (s.length <= n) return s;
       if (!truncated.includes(channel)) truncated.push(channel);
@@ -105,7 +200,9 @@ function collectSnapshot(): unknown {
 
     // 可见性粗筛（§8.2，O(n) 零副作用）：aria-hidden/hidden 属性跳过；
     // 无 offsetParent 且无布局盒跳过（position:fixed 无 offsetParent 但有盒，保留）.
-    function isSkippable(el: Element): boolean {
+    function isSkippable(el: Element, ignoreProjection = false): boolean {
+      if (!ignoreProjection && projection && (excluded(el) || mapped.get(el)?.mode === 'structure'))
+        return true;
       const ariaHidden = el.getAttribute('aria-hidden');
       if (ariaHidden !== null && ariaHidden.toLowerCase() === 'true') return true;
       if (el.hasAttribute('hidden')) return true;
@@ -121,12 +218,48 @@ function collectSnapshot(): unknown {
       width: win.innerWidth,
       height: win.innerHeight,
     };
-    const rawSelection = win.getSelection()?.toString() ?? '';
+    let sourceSelectionOmitted = false;
+    let rawSelection = projection ? '' : (win.getSelection()?.toString() ?? '');
+    if (projection) {
+      rawSelection = '';
+      const selection = win.getSelection();
+      let uncertain = false;
+      if (selection)
+        for (let i = 0; i < selection.rangeCount; i++) {
+          const range = selection.getRangeAt(i);
+          for (const [target, entry] of mapped)
+            if (entry.mode === 'structure' && range.intersectsNode(target)) uncertain = true;
+          if (uncertain) break;
+          const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_TEXT);
+          let count = 0;
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            if (++count > 20000) throw new Error('原文选区预算耗尽');
+            if (excluded(node) || !range.intersectsNode(node)) continue;
+            const current = node.nodeValue ?? '';
+            const start = range.startContainer === node ? range.startOffset : 0;
+            const end = range.endContainer === node ? range.endOffset : current.length;
+            const entry = mapped.get(node);
+            if (entry && (start !== 0 || end !== current.length)) {
+              uncertain = true;
+              break;
+            }
+            rawSelection += entry ? entry.text : current.slice(start, end);
+          }
+        }
+      if (uncertain) {
+        rawSelection = '';
+        sourceSelectionOmitted = true;
+        truncated.push('selection');
+      }
+    }
     const selection =
-      rawSelection.length > LIMITS.selection
-        ? rawSelection.slice(0, LIMITS.selection)
-        : rawSelection;
-    const bodyText = doc.body !== null ? doc.body.innerText : ''; // 布局感知，天然跳过 display:none
+      editableSelection !== ''
+        ? ''
+        : rawSelection.length > LIMITS.selection
+          ? rawSelection.slice(0, LIMITS.selection)
+          : rawSelection;
+    const bodyText =
+      doc.body !== null ? (projection ? sourceText(doc.body, true) : doc.body.innerText) : ''; // 布局感知，天然跳过 display:none
     const visibleText = bodyText.trim().replace(/\s+/g, ' ');
     if (rawSelection.length > LIMITS.selection) truncated.push('selection');
     if (visibleText.length > LIMITS.visibleText) truncated.push('visibleText');
@@ -144,6 +277,20 @@ function collectSnapshot(): unknown {
       const text = cap(textOf(el), LIMITS.text, 'headings');
       if (text !== '') headings.push({ level, text });
     }
+    for (const { node, target } of virtualElements) {
+      if (!/^H[1-6]$/.test(node.tag) || (target instanceof Element && isSkippable(target, true)))
+        continue;
+      if (headings.length >= LIMITS.headings) {
+        truncated.push('headings');
+        break;
+      }
+      const text = cap(
+        virtualText(node.children).trim().replace(/\s+/g, ' '),
+        LIMITS.text,
+        'headings',
+      );
+      if (text) headings.push({ level: Number(node.tag.slice(1)), text });
+    }
 
     // ---------- links ----------
     const links: Array<{ id: string; text: string; href: string }> = [];
@@ -157,6 +304,39 @@ function collectSnapshot(): unknown {
       const href = cap((el as HTMLAnchorElement).href, LIMITS.href, 'links'); // 取解析后的绝对 URL
       if (href === '') continue;
       links.push({ id: elementIdOf(el), text: cap(textOf(el), LIMITS.text, 'links'), href });
+    }
+    const usedVirtualLinks = new Set<Element>();
+    for (const { node, target } of virtualElements) {
+      if (['BUTTON', 'INPUT', 'TEXTAREA', 'SELECT'].includes(node.tag) || node.role === 'button')
+        sourceInteractionOmitted = true;
+      if (node.tag !== 'A' || !node.href) continue;
+      if (links.length >= LIMITS.links) {
+        truncated.push('links');
+        break;
+      }
+      const candidates: HTMLAnchorElement[] = [];
+      if (target instanceof HTMLAnchorElement && target.href === node.href) candidates.push(target);
+      if (target instanceof Element)
+        for (const child of target.querySelectorAll('a[href]'))
+          if ((child as HTMLAnchorElement).href === node.href)
+            candidates.push(child as HTMLAnchorElement);
+      if (
+        candidates.length !== 1 ||
+        usedVirtualLinks.has(candidates[0]) ||
+        isSkippable(candidates[0], true)
+      ) {
+        sourceInteractionOmitted = true;
+        continue;
+      }
+      const element = candidates[0];
+      usedVirtualLinks.add(element);
+      const id = elementIdOf(element);
+      projectedLinks.set(Number(id.slice(3)), { element, href: node.href });
+      links.push({
+        id,
+        text: cap(virtualText(node.children).trim().replace(/\s+/g, ' '), LIMITS.text, 'links'),
+        href: node.href,
+      });
     }
 
     // ---------- buttons（§8.2：button / input[type=button|submit|reset] / [role=button]） ----------
@@ -234,7 +414,11 @@ function collectSnapshot(): unknown {
         type,
       };
       if (type === 'submit') entry.isSubmit = true; // A3（§5.4）：inputs 提交类标志
-      const placeholder = el.getAttribute('placeholder');
+      const projectedAttribute = mapped.get(el);
+      const placeholder =
+        projectedAttribute?.mode === 'attribute' && projectedAttribute.name === 'placeholder'
+          ? projectedAttribute.text
+          : el.getAttribute('placeholder');
       if (placeholder !== null && placeholder !== '') {
         entry.placeholder = cap(placeholder.trim().replace(/\s+/g, ' '), LIMITS.text, 'inputs');
       }
@@ -243,7 +427,8 @@ function collectSnapshot(): unknown {
         let value: string | null = null;
         if (tag === 'SELECT') {
           const selected = (el as HTMLSelectElement).selectedOptions;
-          if (selected.length > 0) value = selected[0]?.textContent ?? null; // 取选中项文本
+          if (selected.length > 0 && selected[0])
+            value = projection ? textOf(selected[0]) : selected[0].textContent; // 取选中项文本
         } else {
           value = (el as HTMLInputElement | HTMLTextAreaElement).value;
         }
@@ -270,6 +455,7 @@ function collectSnapshot(): unknown {
       const rows: string[][] = [];
       let rowCount = 0;
       for (const tr of trs) {
+        if (projection && excluded(tr)) continue;
         if (rowCount >= LIMITS.tableRows) {
           truncated.push('tableRows');
           break;
@@ -278,14 +464,16 @@ function collectSnapshot(): unknown {
           ':scope > th, :scope > td, :scope > [role=gridcell], :scope > [role=columnheader]',
         );
         const rowTexts: string[] = [];
-        for (const cell of cells) rowTexts.push(cap(textOf(cell), LIMITS.text, 'tables'));
+        for (const cell of cells)
+          if (!projection || !excluded(cell))
+            rowTexts.push(cap(textOf(cell), LIMITS.text, 'tables'));
         rows.push(rowTexts);
         rowCount++;
       }
       if (rows.length === 0) continue;
       // 表头取首行 th/[role=columnheader]（该行不再作为数据行重复出现）；缺失时 headers 留空，
       // 列数对齐由主进程 normalize 补齐/截断（§8.2）
-      const firstRow = trs[0];
+      const firstRow = projection ? Array.from(trs).find((tr) => !excluded(tr)) : trs[0];
       const headers: string[] = [];
       if (
         firstRow !== undefined &&
@@ -294,10 +482,53 @@ function collectSnapshot(): unknown {
         const headerCells = firstRow.querySelectorAll(
           ':scope > th, :scope > td, :scope > [role=gridcell], :scope > [role=columnheader]',
         );
-        for (const cell of headerCells) headers.push(cap(textOf(cell), LIMITS.text, 'tables'));
+        for (const cell of headerCells)
+          if (!projection || !excluded(cell))
+            headers.push(cap(textOf(cell), LIMITS.text, 'tables'));
         rows.shift();
       }
       tables.push({ headers, rows });
+    }
+    for (const { node, target } of virtualElements) {
+      if (
+        (node.tag !== 'TABLE' && node.role !== 'table') ||
+        (target instanceof Element && isSkippable(target, true))
+      )
+        continue;
+      if (tables.length >= LIMITS.tables) {
+        truncated.push('tables');
+        break;
+      }
+      const rows: Extract<SourceStructureNode, { kind: 'element' }>[] = [];
+      for (const child of node.children) {
+        if (child.kind !== 'element' || !child.visible) continue;
+        if (child.tag === 'TR' || child.role === 'row') rows.push(child);
+        else if (['THEAD', 'TBODY', 'TFOOT'].includes(child.tag))
+          for (const row of child.children)
+            if (row.kind === 'element' && row.visible && (row.tag === 'TR' || row.role === 'row'))
+              rows.push(row);
+      }
+      const values: string[][] = [];
+      let headers: string[] = [];
+      for (const row of rows.slice(0, LIMITS.tableRows)) {
+        const cells = row.children.filter(
+          (child): child is Extract<SourceStructureNode, { kind: 'element' }> =>
+            child.kind === 'element' &&
+            child.visible &&
+            (['TH', 'TD'].includes(child.tag) || ['gridcell', 'columnheader'].includes(child.role)),
+        );
+        const text = cells.map((cell) =>
+          cap(virtualText(cell.children).trim().replace(/\s+/g, ' '), LIMITS.text, 'tables'),
+        );
+        if (
+          row === rows[0] &&
+          cells.some((cell) => cell.tag === 'TH' || cell.role === 'columnheader')
+        )
+          headers = text;
+        else values.push(text);
+      }
+      if (rows.length) tables.push({ headers, rows: values });
+      if (rows.length > LIMITS.tableRows) truncated.push('tableRows');
     }
 
     // ---------- iframe 统计（§8.2：v1 仅主文档，全部跳过；跨域计数尽力而为） ----------
@@ -316,7 +547,7 @@ function collectSnapshot(): unknown {
 
     // ---------- 持久化本快照的 elementId 上下文（§8.4：每次快照重建，有界无泄漏） ----------
     try {
-      (win as { __aibrowsePage?: unknown }).__aibrowsePage = { nextId, elementMap };
+      (win as { __aibrowsePage?: unknown }).__aibrowsePage = { nextId, elementMap, projectedLinks };
     } catch {
       // 页面封死属性写入（敌手行为）：Map 不持久——本次快照 id 仍有效，
       // 后续快照经 data-aibrowse-el 属性仍可找回同一元素
@@ -325,10 +556,18 @@ function collectSnapshot(): unknown {
     return {
       ok: true,
       url: location.href,
-      title: doc.title,
+      title: projection
+        ? doc.querySelector('title')
+          ? textOf(doc.querySelector('title')!)
+          : ''
+        : doc.title,
       readyState: doc.readyState,
       viewport,
       selection,
+      editableText,
+      editableSelection,
+      sourceSelectionOmitted,
+      sourceInteractionOmitted,
       visibleText:
         visibleText.length > LIMITS.visibleText
           ? visibleText.slice(0, LIMITS.visibleText)
@@ -349,3 +588,7 @@ function collectSnapshot(): unknown {
 
 // 自安装 IIFE：注入后在页面主世界立即执行并返回纯 JSON（结构化克隆安全，无函数/节点引用）
 export const SNAPSHOT_SCRIPT_SOURCE: string = `(${collectSnapshot.toString()})();`;
+
+export function buildProjectedSnapshotSource(entries: SourceProjectionEntry[]): string {
+  return `(${collectSnapshot.toString()})(${JSON.stringify(entries)});`;
+}

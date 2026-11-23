@@ -28,8 +28,12 @@ const REQUIRED_FILES = [
   'out/release/main/lifecycle-guardian-integrity.json',
   'out/release/preload/index.js',
   'out/release/preload/qualified-userscripts.js',
+  'out/release/preload/pdf-reader.js',
   'out/release/renderer/index.html',
+  'out/release/renderer/pdf-reader.html',
   'out/release/renderer/asset-manifest.json',
+  'resources/pdfjs/LICENSE.txt',
+  'resources/pdf-lib/LICENSE.txt',
 ] as const;
 
 const ALLOWED_NODE_MODULE_ROOTS = [
@@ -86,13 +90,17 @@ export const isAllowedArchivePath = (archivePath: string): boolean => {
   const path = normalizeArchivePath(archivePath);
   if (path === 'package.json') return true;
   if (path === 'resources/aibrowse.ico') return true;
+  if (path === 'resources/pdfjs/LICENSE.txt') return true;
+  if (path === 'resources/pdf-lib/LICENSE.txt') return true;
   if ((BUILT_IN_SCRIPT_FILES as readonly string[]).includes(path)) return true;
   if (path === 'out/release/main/index.js') return true;
   if (path === 'out/release/main/lifecycle-guardian-integrity.json') return true;
   if (/^out\/release\/main\/[a-z0-9][a-z0-9_-]*\.js$/i.test(path)) return true;
   if (path === 'out/release/preload/index.js') return true;
   if (path === 'out/release/preload/qualified-userscripts.js') return true;
+  if (path === 'out/release/preload/pdf-reader.js') return true;
   if (path === 'out/release/renderer/index.html') return true;
+  if (path === 'out/release/renderer/pdf-reader.html') return true;
   if (path === 'out/release/renderer/asset-manifest.json') return true;
   if (/^out\/release\/renderer\/assets\/[a-z0-9][a-z0-9._-]*$/i.test(path)) return true;
   return ALLOWED_NODE_MODULE_ROOTS.some((root) => path.startsWith(root));
@@ -227,6 +235,7 @@ const verifyRendererManifest = (asarPath: string, archiveFiles: ReadonlySet<stri
   }
   for (const required of [
     'out/release/renderer/index.html',
+    'out/release/renderer/pdf-reader.html',
     'out/release/renderer/asset-manifest.json',
   ]) {
     if (!archiveFiles.has(required)) fail(`包内缺少 renderer 固定资产：${required}`);

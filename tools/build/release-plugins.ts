@@ -64,7 +64,9 @@ export function releaseAssetManifest(): Plugin {
               : null;
         if (
           contentType === null ||
-          (file !== 'index.html' && !/^assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(file))
+          (file !== 'index.html' &&
+            file !== 'pdf-reader.html' &&
+            !/^assets\/[a-zA-Z0-9_-]+\.(?:js|css)$/.test(file))
         ) {
           this.error('发行 UI 出现未批准的资产类型');
         }

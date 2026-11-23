@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { installUiDocumentSecurity } from './ui-document-security';
 const entry = 'aibrowse://app/index.html';
 const readyChannel = 'ui:document-ready';
-function setup() {
+function setup(onDocumentRetiring = vi.fn()) {
   const native = Object.assign(new EventEmitter(), {
     mainFrame: {},
     getURL: () => entry,
@@ -17,12 +17,13 @@ function setup() {
   const guard = installUiDocumentSecurity(contents, {
     entry,
     policy: { selfOrigin: null, selfFileUrl: null, selfAppUrl: entry },
+    onDocumentRetiring,
     onRecoveryFailed: vi.fn(),
   });
   const identity = () => ({ owner: contents, frame: native.mainFrame, url: entry });
   const commit = (url = entry, main = true) =>
     native.emit('did-frame-navigate', {}, url, 200, 'OK', main, 1, 1);
-  return { native, guard, identity, commit };
+  return { native, guard, identity, commit, onDocumentRetiring };
 }
 afterEach(() => vi.useRealTimers());
 it('可信主文档commit之后才通知，不携带token', () => {
@@ -60,4 +61,22 @@ it('崩溃后的新主文档重新通知，旧token/旧frame始终不能恢复',
   expect(x.guard.accepts(prior, old)).toBe(false);
   expect(x.guard.accepts(x.identity(), old)).toBe(false);
   expect(x.guard.accepts(x.identity(), x.guard.token(x.identity()))).toBe(true);
+});
+
+it('仅主文档更换、崩溃或销毁会通知退役，通知前旧文档已失去权限', () => {
+  const x = setup();
+  x.commit();
+  const prior = x.guard.token(x.identity());
+  expect(prior).not.toBeNull();
+  x.onDocumentRetiring.mockImplementation(() => {
+    expect(x.guard.accepts(x.identity(), prior)).toBe(false);
+  });
+  x.native.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+  x.native.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+  expect(x.onDocumentRetiring).not.toHaveBeenCalled();
+  x.native.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false });
+  x.commit();
+  x.native.emit('render-process-gone');
+  x.native.emit('destroyed');
+  expect(x.onDocumentRetiring).toHaveBeenCalledTimes(3);
 });

@@ -740,7 +740,8 @@ SetFileInformationByHandle的FileRenameInfo、NULL RootDirectory及完整路径�
 main完成全部原始工作排水、数据库关闭和清理后，必须收到固定finishShutdown确认才正常退出。
 finish要求utility已退休、永久禁止新授权，并从此刻启动独立10s退出确认期限；正常EOF可在该期限内等待
 精确main进程signal，避免Electron先关闭stdin时提前强杀覆盖正常退出码。未finish的EOF、坏帧和逾期仍按
-失败终止Job；finish不代替实际退出、账本退休或Job归零。relaunch意图须在finish之前登记。
+失败终止仍含进程的Job；终止请求碰到进程已退役时，必须重新证明Job已归零。原期限内同时等待Job归零、主进程与
+登记的utility句柄实际signal，条件齐备才清账本；任一观测无效保持未退休。finish不代替这些条件。relaunch意图须在finish之前登记。
 纯Win32资格不代替实际Electron早期子进程、嵌套Job、完整关闭、外部relaunch及发行目录资格；失败原件及历史unknown保留。
 
 ## 5. E3：崩溃与异常恢复

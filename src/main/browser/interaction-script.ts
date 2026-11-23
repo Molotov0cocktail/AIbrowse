@@ -91,14 +91,18 @@ function interact(params: InteractionScriptParams): unknown {
       };
     }
 
-    // ---------- 执行时刻实时重新定位（不信任快照时刻状态，§5.2） ----------
-    // elementId 已过 el-N 格式校验；data-aibrowse-el 烙印值为纯数字（快照契约
-    // el-N ↔ 属性 N），选择器使用数字部分——纯数字拼入属性选择器无注入面
-    const brand = (elementId as string).slice(3);
-    const el = document.querySelector(`[data-aibrowse-el="${brand}"]`);
-    if (el === null) {
+    // The reader's private world owns node identity; page attributes never locate actions.
+    const page = (
+      window as typeof window & {
+        __aibrowsePage?: { elementMap?: Map<number, Element> };
+      }
+    ).__aibrowsePage;
+    const el = page?.elementMap?.get(Number((elementId as string).slice(3)));
+    if (!el) {
       return { ok: false, code: 'not-found', reason: '未找到目标元素' };
     }
+    if (!el.isConnected || el.ownerDocument !== document)
+      return { ok: false, code: 'stale-element', reason: '目标元素已脱离原文档，请重新读取页面' };
     if ((el as HTMLElement & { disabled?: boolean }).disabled === true || isHidden(el)) {
       return { ok: false, code: 'not-interactable', reason: '目标元素不可交互（不可见或已禁用）' };
     }

@@ -1,17 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
+import { writeH3aJson as atomicJson } from './smoke-watch-h3a-evidence';
 import type { PageSnapshot, TabInfo } from '../shared/types/browser';
 import type { Clock, WatchRule } from '../shared/types/watch';
 import { createSystemClock } from '../shared/watch/clock';
@@ -138,12 +131,6 @@ function assertRuntimeMetadata(options: H3aCampaignOptions): void {
   if (!/^[0-9a-f]{64}$/.test(options.buildHash)) throw new Error('H3a build hash 非法');
   if (options.mode !== 'production-preview') throw new Error('H3a 仅允许 production preview');
   if (!isAbsolute(options.evidenceDir)) throw new Error('H3a evidenceDir 必须为绝对路径');
-}
-
-function atomicJson(path: string, value: unknown): void {
-  const temporary = `${path}.${process.pid}.tmp`;
-  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', flag: 'w' });
-  renameSync(temporary, path);
 }
 
 function safeErrorCode(error: Error): string {

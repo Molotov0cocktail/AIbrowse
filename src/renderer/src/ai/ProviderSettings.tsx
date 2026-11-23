@@ -83,6 +83,7 @@ export function ProviderSettings({ onClose }: ProviderSettingsProps) {
     } catch {
       setNotice('保存未完成，请重新打开设置后重试');
     } finally {
+      setApiKey('');
       setBusy(false);
     }
   };
@@ -100,6 +101,7 @@ export function ProviderSettings({ onClose }: ProviderSettingsProps) {
     } catch {
       setNotice('API Key 删除未完成，请稍后重试');
     } finally {
+      setApiKey('');
       setBusy(false);
     }
   };

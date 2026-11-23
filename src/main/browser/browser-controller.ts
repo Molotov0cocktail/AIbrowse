@@ -26,6 +26,8 @@ import { selectNextActive } from './tab-state';
 import { resolveViewVisibility } from './view-visibility';
 import { TabGroups } from './tab-groups';
 import { HtmlFullscreen } from './html-fullscreen';
+import type { UserDocumentBinding, UserDocumentIdentity } from '../translation/document-leases';
+import type { RegionCaptureTarget } from './translation-region-capture';
 
 const ELEMENT_ID_PATTERN = /^el-\d{1,10}$/;
 const ALLOWED_KINDS: ReadonlySet<string> = new Set(['nav', 'expand', 'toggle', 'submit']);
@@ -85,6 +87,9 @@ export class BrowserControllerImpl implements BrowserController {
   private activeTabId: string | null = null;
   private lastContentBounds: Rectangle | null = null;
   private disposed = false;
+  private readonly documentObservers = new Map<string, Set<AbortController>>();
+  private readonly blockedDocuments = new WeakSet<TabEntry>();
+  private readonly pendingDocumentHistory = new WeakMap<TabEntry, UserDocumentIdentity>();
   private snapshotShutdown = false;
   private snapshotStopOperation: Promise<void> | null = null;
   private readonly snapshotOperations = new Map<AbortController, Promise<PageSnapshot | null>>();
@@ -108,8 +113,18 @@ export class BrowserControllerImpl implements BrowserController {
       },
     );
     this.tabManager = new TabManager({
-      onTabRegistered: (entry) => this.htmlFullscreen.register(entry),
-      onTabClosing: (entry) => this.htmlFullscreen.revoke(entry.info.id),
+      onTabRegistered: (entry) => {
+        const fullscreen = this.htmlFullscreen.register(entry);
+        const documents = this.registerUserDocumentLifecycle(entry);
+        return () => {
+          documents();
+          fullscreen();
+        };
+      },
+      onTabClosing: (entry) => {
+        this.invalidateUserDocument(entry);
+        this.htmlFullscreen.revoke(entry.info.id);
+      },
       qualifiedScriptPreload: options.qualifiedScriptPreload,
       ownerWindow: options.ownerWindow,
       session: options.sessionManager.getSession(),
@@ -207,6 +222,175 @@ export class BrowserControllerImpl implements BrowserController {
     return entry === undefined || entry.webContents.isDestroyed() ? null : entry.webContents.id;
   }
 
+  /** Main-only fixed document identity; deliberately absent from the AI interface. */
+  getUserDocumentIdentity(tabId: string): UserDocumentIdentity | null {
+    const entry = this.tabManager.get(tabId);
+    if (
+      this.disposed ||
+      this.snapshotShutdown ||
+      !entry ||
+      entry.taskOwned ||
+      this.blockedDocuments.has(entry) ||
+      entry.webContents.isDestroyed() ||
+      entry.webContents.isCrashed() ||
+      entry.webContents.isLoadingMainFrame() ||
+      entry.info.state === 'error' ||
+      entry.committedUrl === null ||
+      !/^https?:\/\//i.test(entry.committedUrl) ||
+      entry.generation <= 0 ||
+      entry.navigationSerial !== entry.committedNavigationSerial
+    )
+      return null;
+    return Object.freeze({
+      tabId,
+      webContentsId: entry.webContents.id,
+      generation: entry.generation,
+      navigationSerial: entry.navigationSerial,
+      loadSerial: entry.loadSerial,
+    });
+  }
+
+  /** Register original-text protection before any translated DOM can be inserted. */
+  registerTranslationProjection(
+    tabId: string,
+    options: { readonly nonce: string; isCurrent(): boolean },
+  ): (() => void) | null {
+    if (!/^[a-f0-9]{32}$/.test(options.nonce)) return null;
+    const binding = this.observeUserDocument(tabId);
+    if (!binding) return null;
+    const protect = this.pageReader.registerTranslationProjection(binding.webContents, {
+      documentId: binding.identity.generation,
+      nonce: options.nonce,
+      isCurrent: () => binding.isCurrent() && options.isCurrent(),
+    });
+    let released = false;
+    const release = (): void => {
+      if (released) return;
+      released = true;
+      binding.signal.removeEventListener('abort', release);
+      protect();
+      binding.release();
+    };
+    binding.signal.addEventListener('abort', release, { once: true });
+    if (binding.signal.aborted) release();
+    return release;
+  }
+
+  /** Exact active user tab only; this narrow port is absent from the AI interface. */
+  observeActiveUserDocument(tabId: string): UserDocumentBinding | null {
+    return this.activeTabId === tabId ? this.observeUserDocument(tabId) : null;
+  }
+
+  getRegionCaptureTarget(tabId: string): RegionCaptureTarget | null {
+    const entry = this.tabManager.get(tabId);
+    if (!entry) return null;
+    const window = this.options.ownerWindow;
+    const isVisible = () =>
+      !window.isDestroyed() &&
+      window.isVisible() &&
+      !window.isMinimized() &&
+      this.contentVisible &&
+      this.activeTabId === tabId &&
+      this.tabManager.get(tabId) === entry &&
+      entry.view.getVisible();
+    if (!isVisible()) return null;
+    const document = this.observeActiveUserDocument(tabId);
+    return document ? { document, size: entry.view.getBounds(), isVisible } : null;
+  }
+
+  /** Native references remain in main; consumers must recheck before every async effect. */
+  observeUserDocument(tabId: string): UserDocumentBinding | null {
+    const identity = this.getUserDocumentIdentity(tabId);
+    const entry = this.tabManager.get(tabId);
+    if (!identity || !entry) return null;
+    const webContents = entry.webContents;
+    const mainFrame = webContents.mainFrame;
+    if (!mainFrame || mainFrame.detached) return null;
+    const controller = new AbortController();
+    const observers = this.documentObservers.get(tabId) ?? new Set<AbortController>();
+    observers.add(controller);
+    this.documentObservers.set(tabId, observers);
+    const release = (): void => {
+      observers.delete(controller);
+      if (observers.size === 0 && this.documentObservers.get(tabId) === observers) {
+        this.documentObservers.delete(tabId);
+      }
+      controller.abort();
+    };
+    return {
+      identity,
+      webContents,
+      mainFrame,
+      signal: controller.signal,
+      release,
+      isCurrent: () => {
+        const current = this.getUserDocumentIdentity(tabId);
+        const valid =
+          !controller.signal.aborted &&
+          current !== null &&
+          this.tabManager.get(tabId) === entry &&
+          webContents.mainFrame === mainFrame &&
+          !mainFrame.detached &&
+          current.generation === identity.generation &&
+          current.navigationSerial === identity.navigationSerial &&
+          current.loadSerial === identity.loadSerial &&
+          current.webContentsId === identity.webContentsId;
+        if (!valid) release();
+        return valid;
+      },
+    };
+  }
+
+  private invalidateUserDocument(entry: TabEntry): void {
+    this.pendingDocumentHistory.delete(entry);
+    this.blockedDocuments.add(entry);
+    const observers = this.documentObservers.get(entry.info.id);
+    this.documentObservers.delete(entry.info.id);
+    for (const observer of observers ?? []) observer.abort();
+  }
+
+  private registerUserDocumentLifecycle(entry: TabEntry): () => void {
+    const wc = entry.webContents;
+    const invalidate = (): void => this.invalidateUserDocument(entry);
+    const start = (
+      details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>,
+    ): void => {
+      if (details.isMainFrame && !details.isSameDocument) invalidate();
+    };
+    const commit = (): void => {
+      invalidate();
+      if (entry.info.failure !== 'renderer-gone') this.blockedDocuments.delete(entry);
+    };
+    const inPage = (_event: Electron.Event, _url: string, isMainFrame: boolean): void => {
+      if (!isMainFrame) return;
+      const pending = this.pendingDocumentHistory.get(entry);
+      this.pendingDocumentHistory.delete(entry);
+      if (
+        pending &&
+        entry.generation === pending.generation &&
+        entry.navigationSerial === pending.navigationSerial &&
+        entry.loadSerial === pending.loadSerial &&
+        entry.committedNavigationSerial === entry.navigationSerial &&
+        entry.info.state !== 'error'
+      ) {
+        this.blockedDocuments.delete(entry);
+      }
+    };
+    wc.on('did-start-navigation', start);
+    wc.on('did-navigate', commit);
+    wc.on('did-navigate-in-page', inPage);
+    wc.on('render-process-gone', invalidate);
+    wc.on('destroyed', invalidate);
+    return () => {
+      invalidate();
+      wc.removeListener('did-start-navigation', start);
+      wc.removeListener('did-navigate', commit);
+      wc.removeListener('did-navigate-in-page', inPage);
+      wc.removeListener('render-process-gone', invalidate);
+      wc.removeListener('destroyed', invalidate);
+    };
+  }
+
   async closeTab(tabId: string): Promise<boolean> {
     return this.closeTabInternal(tabId, true);
   }
@@ -287,6 +471,9 @@ export class BrowserControllerImpl implements BrowserController {
       logWarn('browser', `goBack 无后退历史（tabId=${redactTabIdForLog(tabId)}）`);
       return false;
     }
+    const document = this.getUserDocumentIdentity(tabId);
+    this.invalidateUserDocument(entry);
+    if (document) this.pendingDocumentHistory.set(entry, document);
     history.goBack();
     return true;
   }
@@ -299,6 +486,9 @@ export class BrowserControllerImpl implements BrowserController {
       logWarn('browser', `goForward 无前进历史（tabId=${redactTabIdForLog(tabId)}）`);
       return false;
     }
+    const document = this.getUserDocumentIdentity(tabId);
+    this.invalidateUserDocument(entry);
+    if (document) this.pendingDocumentHistory.set(entry, document);
     history.goForward();
     return true;
   }
@@ -312,6 +502,7 @@ export class BrowserControllerImpl implements BrowserController {
     ) {
       return this.materializeDeferredBlank(entry);
     }
+    this.invalidateUserDocument(entry);
     entry.webContents.reload();
     return true;
   }
@@ -365,6 +556,7 @@ export class BrowserControllerImpl implements BrowserController {
   /** Main-only lifecycle controls; never exposed through the browser tool interface. */
   beginSnapshotShutdown(): void {
     this.snapshotShutdown = true;
+    for (const entry of this.tabManager.list()) this.invalidateUserDocument(entry);
     this.htmlFullscreen.reconcile();
     this.pageReader.beginSnapshotShutdown();
   }
@@ -584,6 +776,7 @@ export class BrowserControllerImpl implements BrowserController {
   dispose(): void {
     if (this.disposed) return; // 幂等（§2.1）：before-quit 与窗口 closed 可能重复调用
     this.disposed = true;
+    for (const entry of this.tabManager.list()) this.invalidateUserDocument(entry);
     this.htmlFullscreen.dispose();
     const tabCount = this.tabManager.list().length;
     this.tabManager.dispose(); // 全量清理，不走最后 Tab 策略
@@ -672,6 +865,7 @@ export class BrowserControllerImpl implements BrowserController {
     }
 
     const previous = entry.latestLoad;
+    this.invalidateUserDocument(entry);
     const requiresFirstCommit = entry.generation === 0;
     const stopMaterialization =
       purpose === 'navigation' &&

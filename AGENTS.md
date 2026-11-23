@@ -110,6 +110,9 @@ Event 投影生成可选摘要解释，不能决定是否变化、是否命中�
   @electron/asar 4.3.1、resedit 3.1.0。它们只用于构建/验收，不扩大产品运行权限。
 - 全机安装界面使用官方便携 NSIS 3.13，来源与工具摘要进入受控构建清单；不使用 builder 历史3.04构建管理员安装器。
   此工具仅构建期使用，不修改 node_modules，不要求用户安装 NSIS 或开发工具。
+- guardian 确定性编译使用固定 Roslyn 输入；项目可在 `.local-dev/powershell-7.6.5/` 保存官方便携
+  PowerShell 7.6.5，由开发环境脚本核验两个编译器 DLL 后优先选用，避免宿主应用更新改变构建输入。
+  发行包不携带 PowerShell/编译器，`tools/build/guardian.ps1` 的摘要门与相同字节要求不变。
 - 依赖精确版本固定，无 `^`/`~`；`.npmrc` `save-exact=true`；`package-lock.json` 必须入库。
   main/preload 输出 CJS，preload 必须兼容 `sandbox=true`。
 - 核心工具链变更先说明工程理由、修订基线，完成受影响的 typecheck/lint/test/build/Electron

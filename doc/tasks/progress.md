@@ -2,10 +2,457 @@
 
 > 唯一进度源。历史放Git/原始证据；不再逐轮累积开发日记。风险编号不重排、不复用。
 
-## 当前结论（2026-11-07）
+## 当前结论（2026-11-24）
 
 ### 当前任务与后继
 
+- 本轮接管核对 `6698616c90022a791535ecc92af710a3fa5b4ea6` 与继承工作树，`output/` 的0.1.18绑定
+  `199445d9311b388173cfb56dad1ea92d4decd141`，属于较早的内部候选。阶段历史 GO/PASS 的适用范围保持。
+- 新一轮真实文字对照 `log/model-live-961165f4-b5ea-439f-a0ec-98852eab5246` 3次HTTP200，零拦截、配置材料摘要前后相同。
+  `The crane remained by the water.` 孤立与动物语境译为鹤，施工语境译为起重机，两组保持17及相应否定；结论仅限此相同句消歧。
+- 同一候选开发构建的 `workspace-native-4PxlyU` 在125%设备缩放通过46/46、14次本机模型替身、零外部提交。产品实际保存
+  原生、扫描及混合文档，独立 PyMuPDF 重开得译文1/1/3页、双语2/2/6页。逐页配对原图像素、目标像素、可选文字、9条表格线、
+  公式和数字核对通过。`pdf-export-independent-reopen.json` 和 `pdf-export-visual.png` 为原件索引。扫描与混合先在本机预览核对，
+  仅确认页文字参加翻译；原始PDF、PNG不外发。保存安全独审限定PASS，覆盖隐藏附件、页动作、外部资源、重复ID、物理打印槽、
+  取消后提交及清理失败；原混合导出观察旧状态、125%隐藏画布一次未回FIN及先前失败原件保留。
+- T46真实310秒合成时间轴使用两条已有FLEURS英语录音。首场 `workspace-long-gap-4428812d-3728-4842-95f7-0331e8461863`
+  首块84,785ms、数字静音出现54条不存在的行，失败保留。修复后 `workspace-long-gap-d6e9b114-0399-4e6c-a3ee-3b670831d418`
+  及 `workspace-long-crossing-b04a1b95-1782-4f53-b6e0-3c35f31a532b` 两句分别完整且各出现一次，第二句起点300/297秒、
+  SRT可保存重开、零联网。独立29项及140组内存反例限定PASS。现成语料长静音场不代表连续长对话。公网WPT原生场 `R50V4o`
+  浏览器2次尝试、主进程0次直连，当前DNS得到保留测试地址198.18.0.0/15范围；同源真公网直连正例在此主机尚无通过。
+- 漫画站点新增 Pepper&Carrot 英文第2集标清，`workspace-native-WaoWYu` 实站第2页原尺寸、第3页和本次队列通过，33次同源GET，
+  另有3次资格边界拒绝请求，零实站图片外发或真实模型调用。队列/文档生命期独审限定PASS，5文件46项及22项内存断言通过。
+  `public-comic-ocr.json` 的真实1200×1660彩页及瓶签局部对照有斜排漏字、误字和阅读序差异，未授复杂背景成图或真实OCR质量通过。
+- 旧侧栏回归只替换要求已退休入口仍接线的三个断言，保留仍适用的生命周期、原子旧图、CAS与拒绝语义。旧文件原字节和10红留档
+  `legacy-archived-oracles-20261124/` 及 `workspace-diagnostic-red-set-02.txt`，修复后167/167。
+- 第二轮全量 `workspace-full-regression-02.txt` 695文件9,853项通过、1文件1项失败、2文件48项跳过。唯一失败是Windows guardian
+  `retire-parent-exit`，`log/stage7-e2/guardian-native-morjbL` 的 `终止Job` 阶段错误和未退休账本原样保留，精确历史原因未知。
+  新逻辑在原期限证明同一Job和两句柄实际退出，按新增阶段标记保留未退休失败。生产C#方法六项调度、复编后原生21通过1跳过，
+  `guardian-native-repair-01.txt`。修复后整体回归待同一候选接续。
+- 实机安装隔离条件已确认。本机普通权限，当前KnownFolder有非空既有资料，无Windows Sandbox。旧矩阵的变更入口固定历史版本，
+  新包需独立来源和新实机运行。当前准备0.1.19构建路径，等待单独测试账户或独立Windows测试机，保持原输出及现有用户资料。
+- §33 长 WAV 已接入64 MiB/30分钟、逐块限定授权和时轴拼接。红态2项及独审发现的同文重叠时间截短红态均保留，
+  修复后独审限定PASS，聚焦11文件126项。时间不一致时无部分字幕导出，真实接缝冲突率与识别质量待验。
+- §33 网页直链 WAV 可从音频工作区显式读取。初场 `workspace-native-THFVnc` 27/27，但独审发现Service Worker可能
+  改变凭据模式，旧场只证明普通站点。读取改为同源绑定的主进程直连，隔离世界只核播放器；增加祖先可见性检查。
+  `workspace-native-8XMr3Y` 27/27，1次本机取轨GET无Cookie/Referer/Range、8次全部计划内模型替身，未自动转写。
+  后续独审发现并关闭Watch共享IPv6压缩解码缺陷，红态2项，修复后146项定域门、3,944组等价表示及24组零transport
+  的产品链反例，限定PASS。最终同候选、真实公网TLS和更多媒体格式需各自证据。
+- §34 新增从字幕工作区同步到当前网页原生录播。隔离世界仅返回时钟，字幕显示在可信应用区域。聚焦14文件140项，
+  本机场 `workspace-native-WBLOBM` 19/19、exit0，6次本机替身、0真实Provider、2次本机网页资源请求。
+  验证301秒WAV两块的采样字节、绝对时间、授权前无上传，以及暂停、跳转、倍速、网页无字幕正文和同文档导航撤销。
+  前一场 `workspace-native-paMJek` 的seek夹具无Range支持，同样6次本机替身，播放器首句断言失败；保留原件。
+  后继修复仍连接的旧播放器被隐藏后继续显示字幕，独审限定PASS，复跑7文件40项。当前仅主框架单录播链经过桌面复验。
+- §35 真服务三场合计7次POST，均HTTP 200，旧两场部分失败保留。T17语义保留但未确认上下文优于孤立段；
+  T45合成字幕保真。T20诊断场复现重复建议，修复后采用场 `model-live-9ea47f44-e9c0-40ba-96ac-5a538c25f5bc`
+  2次、exit0；“银鸬鹚号”有可追溯位置，后续两段实际采用，保持否定。接收目标与术语修复分别经独审限定PASS。
+- §36 T36本地圈选在 `workspace-native-qoteF1` / `workspace-native-z7yPv8` 各22/22、100%/125%设备缩放及浏览器zoom1.25，
+  检查滚动、反向拖选、全像素、重选与导航。T52确认使用一次裁片身份，定域9文件74项、独审限定PASS。
+  `workspace-native-pfqxg1` 23/23，7本机替身、3本机网页资源、0真实服务，验证只上传预览裁片字节并显示中日两条框结果。
+  原生合成面拒绝/主机夹具未激活与125%缩放晚提交的失败原件保留，位于 `workspace-vision-native-*.txt` 对应运行目录。
+- 同一应用构建在 `workspace-native-6bIE83`（100%，23/23）和 `workspace-native-IlA8Df`（125%，25/25）均观察到
+  首次合成面拒绝后成功，未启用合成面诊断干预。后台节流恢复经独立增量审核限定PASS，18项回归及12组反例。
+  125%场限定实站共34次同源GET，覆盖 Pepper&Carrot 英文第1集第2页定位和整页选择，模型仍为本机替身。
+- §37接入纯色气泡本机成图与原图切换，以及 Pepper&Carrot 英文第1集标清定位，定域5文件24项。真人代表语料、复杂背景、
+  图像队列和更多站点尚未验。`workspace-native-o6NBKR`（100%，26/26）验证低置信保留原图、正常气泡成图与原译切换，
+  行为为框外零像素变化、框内714像素擦除及627像素绘制，两次视觉请求均匹配各自所选裁片字节；共8次本机替身。上一场
+  `workspace-native-csET31` 因采集器尚只允许7次请求失败。
+- 用户提出可尝试本地部署。只读核对 LunaTranslator 10.16.5.6，随包PP-OCRv5_mobile透过ONNX Runtime分离检测与识别。
+  `pdf-fixtures-59fa42f2fddd4b3092f5626b151847a5`同语料的本地PP-OCRv4为多语7/49错误，v5 0/49；两套各两份扫描/混合
+  页的0/34、0/58仅限此合成夹具。对照脚本零Python联网尝试，零Luna文件改写，未接入产品或宣称真实页质量验收完成。
+- §38 PDF.js 6.5.438 隔离资格分辨原生、扫描和同页混合信息，取得分栏坐标、公式及表格文字，0次fetch。固定译文的
+  `export-probe-65e7ecd3b5e44f80a3869b61e2066028` 产出3页译文和6页逐对双语，重开验证14/2/3区块及配对像素，
+  Poppler实际看图保留双栏、表格数字和公式。原样本与双语渲染均带Poppler `Symbol` 字体警告，视觉核对相应公式正常；
+  该导出证据限固定译文原型。几何探针 `pdfjs-geometry-24437a35-3e8f-40eb-a338-3fd486ef7f98.json` 7项通过，
+  初始探针对象顺序误判保留。
+- §38 产品「翻译工具 → PDF」已接入单独本机沙箱预览，以及首个明确完整原生文字页经用户确认后的译文预览。
+  `workspace-native-Rqw4gp` 30/30，`workspace-native-1e0jEn` 31/31，后者9次本机替身总计，其中1次只含PDF确认页14段，
+  0外部服务。PDF结构边界经独审限定PASS，复跑4文件48项，覆盖修复注释/表单、矢量、UserUnit、偏置栏与相邻上标。
+  `model-live-fcfa5eb4-e70b-4aa0-8beb-407bba977d37` 仅1次HTTP200、已核合成14段语义、17、否定及表格词，未发PDF或图像。
+  `release-pdf-71b8cab0e47d4133a99b09c0248c2afe` 的早期未签名打包预览经ASAR策略检查通过，恢复`release/`原位置；
+  重定向构建中间目录失败的原件保留。扫描OCR、正式译文/双语文件的导出重开与最终候选仍开放。
+- 初次全量诊断 `workspace-full-regression-01.txt` 674文件9724项通过，17文件53项失败，3文件/54项跳过；有变更与当期
+  初步测试重叠。已定位旧Chrome原资产目录迁移、实际导航VM缺React hook、原文VM缺DOM基座、SRT分类误记非SQL、
+  Watch资格账本`EPERM`和旧嵌入协议测试，对适用项继续修复。既有原字节受控缓存核对通过，8个旧工具文件80项通过、
+  1项完整旧装配超5秒，保留 `workspace-archived-fixtures-01.txt`。历史默认测试失败仍如实保留。
+- 产品导航和原文隔离VM已补真实React hook与DOM协议，SQL冒烟只新增明确非SQL语句。Watch的同一次暂存提交只对Windows
+  EPERM/EBUSY在70ms内有限重试，保持请求预留、账本和一次性claim，独立定域35/35、20组反例限定PASS。累计失效原因保留unknown，
+  全量回归待在稳定候选重跑。`workspace-full-lint-02.txt` 为较早完整lint绿态，后继代码另验。
+- §39 可选本机Whisper在 `workspace-native-ObtDXN`（34/34）验证取消设备选择、6.54秒真音频的0–5440ms完整句、SRT
+  逐字导出，本机识别阶段0次Provider。首轮 `pWgnK0` 探针错误等待pre，原件保留。资产路径独审先REPAIR并已加只读卷查询、
+  UNC/ADS/保留设备拒绝、祖先不跟随及取消等实体退出，增量结论与当前机器安装兼容另记。
+- §39 增加本机OCR、四行预览及单独确认只发文字。`ocr-stdin-6ffb33bb-a62d-4b92-9499-e4e89fe28145.json` 三份夹具管道识别；
+  可执行预览 `ocr-preview-ea2aa30cbe544e38a2f07101a14db4c6` 共133项约220MiB，最小系统环境运行1.575秒，
+  `probe-d1dc64fb-6d82-44d3-85fb-a9814f6add9a` 原图未出机、零引擎文件。产品桌面 `workspace-native-3NMNRI` 36/36，
+  中、繁、英、日四行及四框顺序正确，识别前后0新模型请求；确认后1次仅文字替身，总计10次替身、0外部服务。早期 `KMhymT`
+  只因出现第二个控制区后探针取到第一个接收说明，原件保留。路径补轮与代表语料质量尚待对应结果。
+- §39 本地Whisper通过固定WAV stdin和有界分段stdout，仅用已有资产、零模型输出文件，已取得原同一英语样本；
+  以往三场空stdout完整保留。现有视口合成面故障有 `P30jyG` 受控成功对照和最新真机通过。窗口短时帧影响入§36。
+  Windows.Media.Ocr 官方桌面支持要求包身份，本候选沿用MSI。下一范围为实际网页直链WAV、本地引擎接线及完整PDF/漫画边界，
+  最终候选与安装升级仍开放。
+
+- 用户选择继续在Chrome/Edge使用已安装原插件，AIbrowse独立补缺。执行稿§32接入T17文章上下文与原译对照、
+  T20有来源的术语建议与采用、T45保留原时轴的SRT/WebVTT文件翻译和原生保存。工具栏“翻译工具”可进入；
+  普通构建及用户Tab preload已停用旧嵌入入口。独审先REPAIR并修复，随后7文件56项复跑及边界反例限定PASS。
+- 新工作区原生场workspace-native-49bkdE为10/10/exit0、3次本机替身/0真实Provider，覆盖采用后传回术语、
+  多段原译、字幕源时轴和同名保护。受限启动R4JpXq在入口前退出2147483651；经授权的前一场dMeeud的采集器
+  文本脚本失效，改为Electron原生插入文本；两场均0请求，保留原件。扩展回归105文件中93文件1065项通过，
+  12个旧适配文件111项失败，已见受限环境hardlink/junction EPERM与原子IO错误。允许临时夹具的环境中复跑
+  106文件1183项全绿，记录为workspace-translation-regression-final.txt。
+- §33 T46已接入显式选择16位PCM WAV、查看发送地址、选择转写模型、时间戳预览、独占保存及转入字幕翻译。
+  音频独审前后四个红例涵盖整文覆盖、UTF-8代理项、亚毫秒越界和1001毫秒精度，留存workspace-audio-review-red.txt
+  与workspace-audio-fraction-red.txt。最终音频+文件10/10；新独审限定PASS，6文件39项、520个整数采样边界
+  和5个生命周期反例通过。开发及release模式构建、类型与定域lint/格式均通过。
+- 最终本机场workspace-native-NQAtnV为14/14/exit0，4次本机替身/0真实Provider。覆盖真实UI中确认前零上传，
+  固定multipart字段/文件字节、1001毫秒末端、SRT精确导出和手动转入翻译。ARBimI、miBECG两次较早的14/14
+  场同时保留，§33三场累计12次本机替身/0真实。对话框由工具按固定本机地址和文件代答。
+- 下一范围为T36/T52–T54圈选、图片与漫画，以及T56复杂文档；T46网页取轨、长文件分块、真实转写/翻译质量和
+  T45网页播放同步仍待资格。输出目录保存已选0.1.18，旧工作区差量继续保留，源码基线
+  6698616c90022a791535ecc92af710a3fa5b4ea6。
+
+### 历史翻译适配记录
+
+- T45与T20先推进无需第三方界面的独立逻辑。§30字幕分组保留完整轨道、原时间和文本；§31将模型术语建议绑定
+  原段落和精确位置，并保留手工译法优先权。两项限定独审通过。字幕初审4个说话人和音效误合并反例已红绿修复，
+  新独立8项通过，旧红原件subtitle-grouping-20261123-review-red.txt保留。五文件46项回归、全量类型及定域
+  lint和格式通过。当前是纯内核，播放器、模型和界面均尚未接入本次差量。
+- 原插件界面通过其正常安装入口使用。若后续在AIbrowse内提供相同功能，界面采用有区别的设计，除非已有原界面的
+  复现许可。此选择影响已定界面要求。原候选、完整轨道、主进程、凭据和既有实测证据仍可按适用范围复用。
+- 11月15日后继桌面场c033a9e4正常退出，原设置尚未保存，报告未完成。3次本机请求、0替身/0真实，用户页
+  2条storage.set:unknown、原界面采集0条。累计成功进入桌面启动的字幕场9次、45本机/16替身/0真实。受限首尝试
+  入口前LOCALAPPDATA重定向，后用68个核验原程序文件的项目内副本再跑，受限Electron以0x80000003出局，两次0请求。
+  原界面候选未完成验收，保留三个原件。原图与后台修复源分别见ui-images-integrated-candidate-20261115.json和
+  client-background-options-startup-candidate-20261115.json。该轮独立审核因执行额度中断，未记为通过。
+
+- §27第二场2c4b4185完成五次原字幕设置保存和重装，修后判定器回放仅余零异常门失败。关闭自动翻译及禁用均无新请求，
+  开启可见原双语，等待中的请求在自动关闭后实际中止，释放后无回填。该场7本机/4替身/0真实，正常退出；原始判定
+  FAIL（含字段键序误判）保留。用户页5条setBadge拒绝，原界面错误采集达上限并溢出，涉及设备探测写入、官方连接
+  探测、未知消息和教程图片。字幕总累计八场42本机/16替身/0真实，偏好两场10本机/4替身。
+  当前修复上述已定位接点。两张原PNG已有公开静态字节和摘要，走本机缓存；旧失败及取得图片的2次独立HTTPS账本保留。
+  §28工具BYOK-T1/T2/T3已独审关闭（byok-ui-independent-review-final.json，8文件聚合7798ce91…），真实主窗口、
+  DPAPI及返回重开仍待合成profile验收。源码基线6698616c90022a791535ecc92af710a3fa5b4ea6，旧工作区修改继续保留。
+
+- 历史首原字幕偏好场8e08b039已FAIL/stable/exit0，3本机/0Provider，
+  只点工具栏、没有设置/媒体输入，卡在footer同class必须唯一的工具假设；原固定两footer、旧实际设置点击及红绿已
+  甄别修复，但未补称首场未采DOM的具体形态。本场pageErrors0/uiErrors2 generic unsupported，字幕总累计七场
+  35本机/12替身/0真实。原show_popup一次effect→popupEventReport已实际原链证实拒绝，A9e仅转官方遥测；
+  client_lifecycle正窄停该调度并加固定安全拒绝类别，第二条仍unknown，不白名单/吞错。产品自动能力及§28凭据入口
+  离线独审已PASS；SPT-R1/R2/R3六个确定误通过反例（held因果、完整来源/CAS范围、安装/窗口/媒体身份）已关红，
+  新工具审报告subtitle-preferences-tools-independent-review.json限定PASS，根工具106/106及独立20反例成立。
+  9旧工具逐hash归档于subtitle-preferences-tools-before-review/index.json；工具初审报告
+  subtitle-preferences-tools-independent-repair.json，旧91/91纯Node与新6反例均保留，不用宽测试数掩盖缺口。
+  §27 SAC-R1实际完整ay/t0/Lr默认condition={}被误拒已修，空own-data条件严验、非空/未知仍拒；新独审
+  subtitle-activation-independent-review.json限定PASS，9文件434e40a8…、4产品900329d0…、assembly223ead1a…，
+  79聚焦/7用途并发/9原链及类型lint绿。先前缩小默认片段证据不足与精确旧cap红回放保留。
+  §28 BYOK-R1删除时遗留未提交密码已由root单行修复并新独审byok-independent-review-final.json限定PASS：
+  新19聚合513c0598…d12e，101聚焦+33边界/设置+11实际组件回调绿，原19与红组件源保留；原UI→第一方→DPAPI
+  native工具正独立编写，尚未运行。root共享工具已加入私有authority ordinal，按真实实例关联局部ID重置，不输出授权值。
+  §25/26第六场N6限定PASS仍适用（该首可行性自身六场32本机/12替身）；output仍0.1.18。§28新本场4工具已写，
+  --byok共享观察/111纯测已接但工具独审发现实际UIHost {ok,data}包络未解，root待统一反例后修，不运行native。
+  内容面板toggle修复排在当前UI初始化新事实之后。完整P0–P5未完成，持续实施，不据限定PASS交付全部产品。
+
+- §25/26第六场7ec5e6a6已24/24、零page/ui/paused错误及两overflowfalse、stable/正常exit0，新独审
+  subtitle-native-retirement-independent-review.json限定PASS，关闭SNI-R1当前首可行性门。1006候选/21,969,201字节、
+  33同字节工具、27源码2e180b4c…及life、25行JSONL/五PNG/五完整Controller快照、55项离线检查核验；
+  首批mediaTime=0.875038，9本机/5替身/0真实，字幕累计六场32本机/12替身/0真实。第五FAIL及历史unknown保留。
+  退役增量client-retirement-independent-review.json另有107聚焦+8独立反例PASS，原恢复/清理与活动存储拒绝不变。
+  当前实施§27原字幕自动偏好/主进程能力分离及§28原服务页→第一方安全凭据设置，root准备原checkbox native；
+  不再用隐藏enableSubtitle当用户流程。原内容侧栏9add可信点击但getStatus跨刷新约3.8s、未发translatePage，
+  原按钮/生产facade/preload和main分别已复现1500ms gesture跨await失效；历史根因仍限定，待§28共享UI源冻结后
+  修一次main-owned toggle意图与精确owner/epoch复验，不延长手势窗或只删facade检查。完整P0–P5未完成，
+  output保持0.1.18，未迁移真实profile、未提交/推送。以下为历史索引，不覆盖本条当前入口。
+
+- §25第五场cc75b663为24/24功能事实成立、整体FAIL：原双语、未来预取、暂停、往返seek、0.5/2倍速、五份
+  Controller完整来源快照及导航清理通过；唯一剩余为导航期间一条storage.set:unknown，uiErrors=0。新独审
+  subtitle-native-independent-review.json结论REPAIR/SNI-R1（功能事实限定PASS）：1006文件/21,967,899字节、
+  33工具、27源码5cbdd403…、25行JSONL/五PNG/五快照与48项离线检查核验。首批实际mediaTime=0.874645；
+  Chromium本机4+main替身5=server9，字幕累计五场23本机/7替身/0真实，正常stable/exit0，旧失败保留。
+  当前唯一动作是修复实际可复现的dispose→Uc→ro→rX原referrer缓存副作用：私有retiring阶段在DOM恢复前阻止
+  该缓存写，life仍允许原恢复，最后幂等清理；活动非法写继续拒绝，不新增存储许可。历史无栈异常不补称已精确归因。
+  红绿/增量独审后再一场同预算native。后继移除临时enableSubtitle setup并资格原自动/停用UI、showing/切媒体等；
+  完整P0–P5及output资格仍未完成，output保持0.1.18。以下记录为历史，不覆盖本条当前入口。
+
+- 当前唯一后继为§25/26共同字幕候选的挂载与初始化错误闭合：guard/typed后端/实际原流水线及独立add自动/disabled偏好已整装，
+  888/888翻译回归零skip；新独审subtitle-boundary-independent-review.json限定PASS，23源码finalhash为
+  4dd2fde72d4f6e4995ea55ebdf79b7ef4cf0a506eb7615db5c9fb137b8721adb，302复跑/15独立guard成立，SB-R1/R2已关闭。
+  原Y_两checkbox有4次实际facade/Fr往返和6个原simple矩阵（非native UI）；尚未运行媒体native。autoEnable checkbox
+  与条件enableSubtitle明确分开；首场仅明示受控main能力setup，不冒称原字幕总开关或自动偏好UI已过。
+  首媒体23372814已结束FAIL（1006绑定/31归档工具、stable/exit0）：24秒视频与7cue hidden轨实际加载且raw尾空格保持，
+  3本机/0替身/0真实；失败为工具press给click传空label，158次定位均null、actual=null，首seek没有发送。
+  主协调初读误称seek已发生/组件未挂载，已据最终error/click原件更正；该场不证明产品挂载缺陷，正红绿修工具。
+  新网络采集local3与server3一致、3 Session/2生产登记、0拒绝/未知登记/回调失败；新页错误采集实际保留21条背景拒绝，
+  原UI8条中两条connectivity_check被CSP阻止。背景身份/远端调度窄适配另查，不把pageErrors加入白名单迁就失败。
+  第二媒体126d95f2真实Seek按钮事件成立，但8秒等原caption容器超时，3本机/0替身/0真实、stable/exit0；字幕累计
+  2场6本机/0Provider。已只读核对原wu要求subtitleRule.attachRule，而私有clone误设rule.attachRule，固定默认缺nested；
+  正用guard→真实原挂载链建立红绿并保护外来同id节点，复杂启动诊断在落源码前取消，不盲目第三场。
+  背景调用只读原型19项已通过，原getAdvanceConditionInfo经指纹/身份写入导致readonly失败已复现；官方区域未知、
+  远端规则/语言/标签/日用量调度窄适配开始移入产品。保留本地版本规则、locale、显式服务与划词偏好，原platform
+  不是OS名；固定全部平台条件仅移动/Safari，Windows other与Chrome均不命中。新共同候选尚须受影响独审后再冻native。
+  共同候选新独审subtitle-background-boundary-independent-review.json已限定PASS（27源码finalhash a08ee5db…9d363），
+  894/894翻译回归、162作者实际facade→原t0偏好及18独立混合矩阵均绿。第三媒体2a1147f2已运行FAIL/stable/exit0：
+  原字幕容器和源cue随真实播放到0.868823秒显示，begin-subtitle真实grant gen1/model/zh-CN成功、typed translate仍0；
+  3本机/0Provider，累计字幕3场9本机/0Provider。当前卡点已推进至获grant→原Cr/Pze/multipleTranslate/受控fetch链，
+  正补实际fully-patched原链反例，不把未整装Cr的旧工具当已覆盖。原UI错误现0，pageErrors仍8（固定安全拒绝标签），
+  后台剩余storage/context-menu/cron各自定位；不把这些类名直接当字幕根因。新场1004相对候选文件/1001内容副本/
+  21,951,392字节已逐hash归档验证，原资产/媒体另存，保留旧失败与元数据，不盲目第四场。
+  新fully-patched Cr/Pze/Bt+glossarypatch/production helper已复现begin1/typed0：合法空termRefs=[]被字幕transport
+  误拒（flow全程owned=true，不是owner丢失），正仅放行严格parse后的空引用，非空/raw/代际门不变。后台新证据定位
+  CM→xM绕Kbe及无consumer的uE reset，实际Gm/facade限流仍保留；系统contextMenu明确待P2后继，未知拒绝不掩盖。
+  空引用/启动旁路新独审subtitle-startup-boundary-independent-review.json限定PASS（27源1c217651…9b483），
+  896/896回归绿。第四7e9cd9b0已2次typed且两reply ok，7cue raw分两批/实际时钟0.870975前预取，失败PNG实见原双语；
+  5本机/2替身/0真实、stable/exit0，累计字幕4场14本机/2替身。中断为工具live JSON读撞truncate的SyntaxError，
+  不冒称完整场/来源门通过。工具两红后atomicrename真实Windows读fd打开时EPERM，旧源/失败保留，已REPLAN
+  为append-only JSONL完整换行提交（5实际检查绿，待独审）；已提交坏行拒绝、不完整首行不造零，旧计数不重置。
+  此场uiErrors0/pageErrors5：两SC统计通知+三unknown存储；原后台已证SC只做域名/时长遥测，正停止该专属调度，
+  dC/BX/ZNe的feature_usage_stats读写有独立原链红态但历史unknown仍unknown，保留autoPin计算并收敛只读路径。
+  原划词完整7136f302已16/16、3本机/2替身/0真实、stable/exit0；新独审selection-native-independent-review-final.json
+  限定PASS，988绑定/20归档工具、48投递、39证据破坏反例与18工具测试均核验。正控764049eb为13门/2本机/1替身；
+  划词累计7场10本机/3替身/0真实，全部失败保留。SN-E1/P2明确旧Chromium网络观察器被后装file-only覆盖，不能
+  把其local=0/denied=0当全局网络证明；下一场工具修持续准入与观测。输入a14c1659完整20/20及独审限定PASS仍有效。
+  字幕首场scope限定已loaded hidden plain轨；showing/全屏/切媒体/held与原auto UI另验。output仍0.1.18，完整P0–P5
+  未完成，未迁移真实profile、未提交/推送；以下旧轮次保留为失败与适用边界索引，不覆盖本条当前后继。
+
+- §24本机备份/恢复历史已完成代码与真实原UI的限定功能门，继续整个P0–P5：最终da331e9c完整16/16、
+  重开4d60fddb为7/7；新独审local-backup-native-independent-review-final.json核验各953个绑定/3归档工具、
+  manifest/history块、gen8/settingsRev5/glossRev3、7个回执、原件哨兵与3PNG。文件dialog+reset确认是工具代答，
+  unknown是实际已提交后的受控回执替换；不冒充磁盘故障或物理人工操作。重开复用同一已过场的profile，状态不变。
+  悬停Alt的16503178原UI完整13/13已获增量独审PASS，末指定move后92.49ms观测清理、无额外输入；非全部模式资格。
+  新翻译集成回归781/781零skip、全局typecheck/lint通过；当前output仍0.1.18，未运行真实profile迁移、未提交/推送。
+  备份累计11场11本机/0Provider，保留全部失败；UI残留unsupported/device-settings错误（最终全场采集上限20、重开19）
+  与退出7条页面刷新未完成warn明确保留，不称零错误或页面刷新全完成，满量性能仍待最终集成资格。
+  普通input第十场8cb6e36e为2本机/1替身/0真实，快捷键写回及来源门成立，目标chip只有trusted down无up/click；
+  bindBar收据有效，焦点变化不直接判产品缺陷。原click工具连发输入且缺实际Debugger.resumed屏障，正在用可甄别反例
+  修投递并补时间线；失败原件保留，累计input10场16本机/6替身。划词同步补首move/真实collapsed前置，不放松可信门。
+  修后ba191771普通input/textarea翻译、目标栏展开/Undo、当前值及来源等15门成立；完整场仍FAIL，停在held请求中
+  再次编辑前的命中定位，未发送该次输入。该场4本机/3替身/0真实、stable/正常exit0；累计input11场20本机/9替身。
+  原件已自动归档绑定工具，下一步区分原loading遮挡与工具选点；划词升级后positive场按预设先核真实clear/首move。
+  划词3fec5574实际clear/drag/icon可信投递成立、但原浮层译文超时且0Provider；1本机、stable/正常exit0，
+  累计selection2场2本机/0Provider。旧31163e41根因仍unknown，不因新投递成功反推；正在只读定位原链门。
+  基础字幕§25合同已同步；源cue冻结/1:1覆盖纯内核19项及Node类型通过，尚未接产品或运行媒体native。
+  输入4638bd97再过编辑/焦点取消两门，5个请求全部发起、三held均abort；最后导航前工具误用tabs.navigate而非
+  真实nav.navigate抛错，故完整仍FAIL。6本机/5替身/0真实、stable/正常exit0，累计input12场26本机/14替身。
+  已以实际preload nav对象建立红态TypeError并修工具调用/成功回执断言，原件保留，下一场补导航取消与完整门。
+  划词新独审SI-R1复现open-shadow文本/child ABA三红，原7项4过3红；真实观察范围补齐后独立7绿。
+  后继SI-R2发现图标捕获/观察预算失败早于generated登记、未撤销来源投影，独立10项9过1红；现统一fail-closed修复，
+  审核前不称完整修复完成。输入导航使用实际原资产的26/26工具回归零skip，最初未注入资产的24+2skip原件保留。
+  输入a14c1659完整20/20成立：原input/textarea目标栏/Undo、当前UI来源、编辑/焦点/导航取消与晚响应零回填；
+  7本机/5替身/0真实，三held全部abort且release，stable/正常exit0。输入累计13场33本机/19替身；保留全部失败。
+  新独立input-native-independent-review-final.json已限定PASS：977绑定/18归档工具、15可信点击/35输入、13对暂停恢复、
+  33证据破坏反例全拒绝。保留21条UI错误与3启动维护handler错误；不外推OS IME、retarget重选、全部输入模式或CE真实入口，
+  已中止连接后的释放也不冒称成功晚回包仍送达。划词SI-R1/R2独审11+8与30聚焦
+  限定PASS（selection-icon-independent-review.json），源码d98bd487/8393d2a8；修后positive原UI结果见下。
+  更正修后划词a154cc48的读取：已有1次begin-selection且modal=true，0次translate/Provider；operations.ok=false只是
+  grant没有ok字段，不能解释为begin失败。此前0begin/modalfalse仅适用于3fec旧场；主协调误读已更正。a154为1本机、stable/exit0。
+  首诊断3f8033a3在接点准备失败、0pause/0Provider：实际普通out把valid编译为valid2，离线完整产物红→绿后，
+  f52afb32诊断完成（非业务PASS），11owned/11实际resume、0errors，control→唯一host移除→uF/tT→claim/open全部成立，
+  begin1/modaltrue；仍0translate，诊断仅等500ms不替代a154完整场15秒。划词累计5场5本机/0Provider，转浮层翻译触发链。
+  字幕typed后端已冻结：160聚焦、125受影响整合分别通过，尚未创建UI session/媒体身份或播放器；格式模块21项通过。
+  独立IME最小bdbea33b两种原生焦点完成均1个不可信结束、0可信；0网络/Provider、stable/exit0，停止此CDP结束路线，
+  物理OS IME保持NOT PROVEN。下一动作：划词浮层触发链与字幕原框架接线；完整P0–P5未完成，持续推进。
+
+- §24原子历史核新独立限定PASS：既有120+新增9反例，37场111进程原件/源码/编译摘要及实际92,341,897字节历史图核验，
+  恰好8MiB可保存重开、再加1字节拒绝且旧态保持。报告atomic-history-independent-review.json；满量同步459–532ms、
+  重开1.03s尚非性能PASS。schema/service/file原41通过，但服务独审14项有LB-R1/P1自家备份缺service默换模型、
+  LB-R2/P2原词库未知nested字段未按范围排除，两红态保留正修；同值恢复touch也须补齐，T64仍未完成。
+  原gBe/mBe/N_/dw已接主进程计划/原子库，原回调四场（含真实Store）通过；窗口/路由/手势/快照刷新7项集成通过。
+  source类型/lint与首次build通过，原UI实际native尚未运行；backup-ui对话框及history完整资格继续，不更换output。
+  hover-held单请求只读因果工具已完成41项离线验证、46暂停上限，待源码冻结后统一native。selection首场31163e41
+  为1本机/0替身、正常stable退出：CDP命令返回却无可信鼠标事件；既有synthetic选区遗留不能当真实拖选，失败保留。
+  后继服务两红+同值恢复touch已修，独审核心59/59限定PASS。原UI独审关闭永久退役key、页码、modal卸载与
+  read/save/ensureService/device回执迟到覆新状态4类问题，独立7/7+原函数4/4限定PASS，完整native仍待。
+  backup两场f8a44c02/1041ab72各1本机/0Provider，正常stable，分别工具错用aria-label当可见文字、可信toolbar点击
+  后原popup未到；后者页面加载前置未等待，正补加载/IPC/错误dialog事实，不倒推产品原因。
+  hover-held102c602d诊断31pause/resume平衡、2本机/1替身，表面清理门全绿；只读复核发现真实清理晚于工具move
+  约7.58秒且伴额外trusted输入，撤回其“该move已证明取消”推论。后继实际o2/zp+guard红态证实KeyboardEvent缺
+  clientX/Y却污染lastTarget/X/Y，首body move不取消、第二次才取消；源码修复中。hover累计13场17本机/4替身/0真实。
+  后继hover修复新独审65聚焦+2原函数组合限定PASS；完整16503178为13/13、3本机/2替身/0真实、正常stable。
+  末指定move后92.49ms实际DOM已清loading、晚响应后仍原文，16事件=3合成+13指定、无额外trusted输入；不称内部清理耗时。
+  hover累计14场20本机/6替身。backup第五场383fbca1文件正控8/8限定PASS、9可信点击/4dialog代答/1本机0Provider，
+  generation/settingsRevision恰1→2、glossaryRevision0→1。旧efb3d244（第四场）原refresh二次持久save已红→绿，
+  改原ow只读状态订阅；原初读迟到再覆新状态U5也有独立红→绿6/6。五场合计5本机/0Provider，正常stable原件全保留。
+  当前继续§24历史预览/恢复/删除/reset/unknown及重启UI门；文件正控及悬停Alt通过不关闭完整P0–P5，output仍0.1.18。
+
+- §23原子Store装配已新独立限定PASS（100/100，AS-F1/F2/F3关闭），报告atomic-client-stores-independent-review.json；
+  真实profile未动，T64备份/历史/长期磁盘预算继续实施。hover坐标反例已修（33源/30工具/9原函数通过，增量独审进行），
+  完整第九场55858a58首mousemove未送达，1本机/0Provider、stable正常退出；未到坐标路径，不判产品修复效果。
+  原设置窗口close返回后仍visible的采集前置已改为实际销毁+用户页焦点，下一场验证；累计9场9本机/0Provider。
+  原划词真实拖选/原图标场景与本机备份历史合同并行准备。output仍0.1.18，完整P0–P5未完成，继续推进。
+  后继hover坐标新独审51/27/9限定PASS；第十场9a576c80译文及原文采集成立，2本机/1替身，工具行间选点使还原未过；
+  已改实际Text范围与可见原文oracle。第十一91b6c2fc首Electron move未送达，1本机/0替身；累计11场12本机/1替身。
+  工具改已验证CDP鼠标通道，产品门不变。§24本机备份/10前态批次/原子history引用/64回执合同已同步，核接口准备中。
+  第十二hover8f844d0b首次翻译/Controller原文/还原全部实际成立，held请求移开后实际abort且晚响应已释放；
+  noLateWrite逐字检查失败，截图仍有loading，正在定位实际插入节点与私有清理身份，不称完整通过。该场3本机/2替身，
+  正常stable退出，累计12场15本机/3替身/0真实服务。新selection最小原UI场启动，结束后转§24与hover缺陷并行实现。
+
+- 2026-11-08 连续推进§21–§23（完整P0–P5未完成，output仍0.1.18）：CE实际原函数+真实DOM
+  f23cf854为40/40；首20通过、两重入红态4613与两工具假设失败276903/130ceb均保留。dual原UI不装Undo栏，
+  其结构Undo只用私有收据替身，不冒充真实按钮。编辑态snapshot/context/消费出口335/335；来源账本独立
+  adb79fa6证实3类后来open shadow节点洗白，修复为有界身份账本+未知shadow变化撤销，ae2e7f2e独立7/7、
+  1212533b回归21/21；旧动态shadow补登记positive撤回，原件保留。闭合协议/epoch/整装仍待最终独审。
+  存储核新独审关闭旧pin重复dispose删新pin保护，78项回归+6独立通过；首建8检查点、提交7检查点已核验，
+  受控终止累计16场40进程/0网络，首矩阵b746工具operation状态断言错误保留，后只补7commit的d69be全部通过。
+  §23开始保持旧Store同值保存revision/词条clock的装配增量，尚未迁移真实用户资料、尚非T64通过。
+  hover第七场2be37e20恢复门与3可信事件均成立、26pause/resume平衡，1本机/0Provider但begin0；新证据
+  指向裸Electron Alt的altKey=false被原hotkeys清空，正在修工具键盘输入。hover累计7场7本机/0Provider；
+  b89f平台6场/0网络证明暂停期间输入丢失与恢复后送达，不倒推历史根因。继续收敛真实原UI与完整功能交付。
+  后继来源独审ES-R2/3已关闭：跨树原生Range折叠与retarget端点漏变化，70fab回退旧epoch策略复现2红，
+  4c1fdecf独立12/12限定PASS；226消费+18后继回归通过。closed新造节点不可观察限制明确。CE写回独审
+  EW-R1实证预算写后失败丢原节点，改镜像总字符/节点/累计观察写前准入及迭代比对；fe3ab04b独立19/19、
+  200df22b实际原40/40、150聚焦，限定PASS。两旧隐藏窗口focus原件没有实际事件，改真实focus后验证成立，
+  没有伪称产品修复。编辑态预览字数遗漏另已红→绿，不回传正文。§23同权威facade89项初验通过，独审
+  AS-F1/F2/F3再发现发布后回执恢复、总词条budget分类、信封严格性，已修62/62，等独审收尾。真实profile未动。
+  hover完整第八场c5bc119d为1本机/0Provider，可信Alt修饰正确且进入timer/capture，但仍译文超时；原Qw300ms
+  去抖坐标与400ms触发的实际反例已复现[0,0]，正在将私有可信pointer坐标绑定capture并交原$pe，未放松epoch。
+  hover累计8场8本机/0Provider；全部失败与原始脚本、预算账本保留。新划词原UI场景工具正并行准备。
+
+- 2026-11-07 用户要求“继续。完成再停下来”，接管`6698616c90022a791535ecc92af710a3fa5b4ea6`；执行稿§10。
+  正连续实施原框架本机复用，不以探针/提交为停止点。产品候选已接工具栏、原popup/options、主进程冻结文档/服务、
+  DPAPI模型路由与固定Google/Bing免费协议、私有preload和原content；原安装只读、不复制用户profile、不改权益。
+  来源账本/typed forest/窄属性/私有Map实际交互已新独审限定PASS，最终integrated-9c7667b6为50/50，
+  4本机请求/2总替身调用（其中1恶意段）；累计12场39请求/18总替身调用，已记录恶意段5，首场字段unknown保留。
+  原生命周期4506固定接点与永久实例token、晚callback资源关闭、真实owned popup清理已独审限定PASS；
+  49关键测试和14原函数场成立，不能声称整包功能或通用JS沙箱。CSP iframe/CSS外发反例与旧崩溃unknown不覆盖。
+  设置采用应用原生单实例所有者同步CAS，settings-lock-398af084实际拒竞争者、fsync后退出91、恢复read1/save2通过；
+  旧临时原件不删。原UI host第九场11/11，累计302本机资源请求/0Provider；完整设置子路由仍待接入。
+  原GK/Ic/JY目录与完整配置迁移已红→绿；runtime-df2ace08绑定69d13cbc普通out，17/17、6请求/5合成Provider，
+  原目录/CAS/双语/动态DOM/还原/SPA/仅译文/Controller原文与链接均成立，但不代表后继locale源码。
+  旧原菜单缺项、save-field、显示更新时序与两次关闭窗口查询预算失败均保留；当前采集按主进程收到的8个
+  expected/trusted=true原click事实，不再等待已关闭renderer。19场普通入口累计37请求/19合成Provider；
+  两张菜单PNG动画帧不作视觉质量通过，后继须另验。
+  免费协议/迁移/fence独审限定PASS，44独立反例和最新61聚焦通过；原Bt retry0→2兼容、服务CAS先于翻译、
+  revision变更先还原已有DOM。首次真实free-live-e3d1e268为Google1+Bing1共2 POST，0付费/用户Key/用户正文，
+  正常退出/身份稳定；三段对应、Ada/17/{0}保持，Bing三句语义成立，Google第三句关系表达偏移，不能宣称通用质量通过。
+  原浮球/快捷键合成触发红态与Uc取消红态已修；integrated-961274aa为56/56，实际Alt+A译/还原、伪输入与退役
+  输入零新请求，独审限定PASS。locale及typed原浮球设置另见§12；a1070f30与912f6e86失败均保留，
+  已定位pcFloatBall整对象覆盖抹掉clickType，改原.add差量后887d69db为65/65；15本机请求/4替身，正常退出。
+  原球中文、真实点击译/还原、设置链接同identity options、合成/退役负控通过；其他齿轮/侧栏仍待接。
+  首次全量Vitest 8147通过/11失败/3跳过（567文件）；三处旧夹具/精确SQL分类误判已修，受影响62项通过，
+  原断言保留且新增翻译排水/前后追加SQL负控，root已复核并同步SRT契约。后继全量577文件为8334通过/1失败/6跳过；
+  唯一失败是credential-budget中p33/p43保存rename EPERM导致初始化仅62项，不能改称全量通过。
+  新独立诊断37/37：无锁64次保存全成功/129读句柄全关闭；真实外部禁止delete-share的set/delete失败均保持旧文件及
+  内存世代，释放后保存/重开读取成功。历史占用者unknown，产品未改，按同名聚焦补验关闭当前预算缺陷疑虑；
+  原全量和受控失败原件保留。全局typecheck/lint通过；新增CSV模块后仍需受影响集成门。
+  §11手工术语Store新独审65/65限定PASS；原Yw局部更新丢8类元数据缺陷已关闭并保留原函数红态，
+  同一read返回revision/词条的snapshot增量66项通过。UI权限/原协议独审63项限定PASS；原CRUD第四场cfad636f
+  普通main下12/12、1本机请求/0Provider，真实创建/改名/添词/重载/编辑/删除经原件增量独审限定PASS。
+  密码native门没有焦点/可编辑/实际事件到达证据，明确NOT PROVEN；代码负控PASS不替代该门。
+  先前环境构建门及三个工具定位/焦点失败保留；cfad实际原UI词库中间快照供下一进程消费，非用户profile。
+  §13原AI术语引用接线109项聚焦/Node类型/lint通过；只携ID，main从同一冻结词库复验站点/语言/正文再构建术语。
+  原custom1丢词条、tee正则与gt通配路径正则反例保留；原gt在main校验前运行的ReDoS已通过main文档预选择修复，
+  新安全/并发独审限定PASS（33新反例+105聚焦+3工具）。普通runtime-12effe5a新构建22/22，6本机请求/5合成Provider，
+  原UI创建快照跨进程同字节消费，nebula→星云进入双语/仅译文，Controller仍原文；并非同一窗口连续录制。
+  §14现有deepseek-flash真实6次单POST全部HTTP200/无重试，5个有真值样本及1个歧义观察经独审限定PASS，
+  23工具反例/实际入口重新编译一致/生产配置及凭据摘要不变；不冒称原UI→真实模型DOM全链路或高级上下文。
+  §15 CSV原按钮闭环新独审限定PASS：100代码聚焦+10冻结native原件/判定器；第二场c07110fd为16/16、
+  841源码/产物/工具绑定、8真实点击、5工具代答文件dialog、1本机HTTP/0Provider，正常退出且锁释放。
+  新建/替换各只一次revision，安全公式导出字节、取消、same-route导航ABA拒绝成立；首场默认库初始化失败及
+  listener误报失败红态保留并已修。OS文件选择器由工具返回合成路径，loading截图不作视觉PASS；原导入表PNG已核。
+  §16原文本翻译侧栏已接真实WebContentsView停靠、原分段/三服务协议、共享预算及取消。
+  Dock/UI主bridge、共享8物理槽、独立UiTextSession与原generation ticket候选已实现；新安全/并发独审限定PASS，
+  33新独立反例/累计173不同聚焦。隐藏bounds、整代cancel、故障销毁、IPC参数及重复打开红态已修，非空词库/助手
+  明确拒绝而非静默忽略。各preload已独立CJS，保留sandbox并有23构建反例；共享chunk/非TTY进度失败原件保留。
+  原popup缺targetTab协议与采集器div/locale定位分别修复。第七native41446556最小11/11，稳定正常退出，
+  2本机HTTP/1合成Provider/0真实；原39字符输入→译文、停靠无重叠及关闭销毁成立，原side PNG已视检。
+  七场累计8本机HTTP/1合成Provider，显式show前置不当普通自动启动证据；早期失败全留。
+  §17原浮球/齿轮text侧栏私有接线已实现；新独审32反例/140聚焦限定代码PASS，真实原函数回放通过。
+  审核发现CP-R1隐藏/最小化首次布局丢失，已红→绿并保留恢复/shrink/旧token负控；第七native早于该修复。
+  §17前两场原默认隐藏侧栏入口，累计6本机HTTP/4合成Provider；已接原“显示侧边栏”设置，保持版本默认。
+  新私有字段CAS/原回执新增32独立、11文件176全部PASS；PE-R1同值ABA、PE-R2序列化getter、PE-R3卸载/退役
+  旧回执均红→绿，最终entry独审代码PASS。§16扩展八场累计20本机HTTP/12模型替身/2免费替身/0真实；
+  最终matrix 0967987c四结果10/10，lifecycle 3ea38ffd取消与晚回复通过；compositionend与paste仍未通过。
+  §17八场累计26本机HTTP/18替身/0真实；Zlt作用域采集已修正，第八场a6744c6b实际hook入队/after-paint/
+  MDe/dI/500ms注册及fire→ae=true完整，20暂停全部恢复。原X真实点击/合成拒绝及hover入口保存通过，完整仍未过：
+  设置保存触发第二次装载，新guide重现遮住已挂载侧栏按钮。同文档私有关闭状态修复已完成7项单测、
+  实际Sve/Rve两场红→绿及原panel完整装配12场；尚待native复验，跨文档/重启持久化仍未完成。
+  timer/RAF数字句柄冲突6红→绿，新独审35新反例加原20共55通过；第七场9e73411a仍无timer注册，
+  因而不把句柄修复当入口修复，历史9e失败原因仍unknown；不把新工具当修复证据。
+  §18偏好与独立服务保存/重读及输入current-ui分类新独审限定PASS（28新反例、176聚焦、实际xa16场）；
+  原输入29断言揭示等待/重入写回缺口。输入用途session/runtime子项65聚焦通过，root协议/host集成119通过/
+  3原资产环境门跳过，刷新通知12项/协调器相关93项通过；主通道独审IR-R1/R2 getter缺陷已红→绿，最终211/211。
+  原输入前缀/目标栏使用ni128，先前Nf116仅为子集；现127目标与原ni去auto一致，custom1双向目录已修。
+  新目录独审50/50含24独立反例、15场真实原up/c3→生产typed路由→合成adapter，第三目标等负控通过。
+  原输入初始value guard已装配；独审发现普通打字耗尽票据IG-R1及旧延迟capture覆盖新操作IG-R2，已红→绿，
+  独审后继IG-R3补齐yKe→v9检测旁路，最终68/68、原life20及实际内嵌检测组合限定PASS，busy兼容也已闭合。
+  候选全局typecheck/lint通过，翻译集成46文件495/495零跳过；工具栏prepare独立初始化129项、新独审53/53通过。
+  原浮球第九/十场各1本机0Provider，累计十场28本机/18合成；第九click回执unknown，第十确定button禁用，
+  第十一26ce31bf已过enabled、guide重装保持、浮球侧栏开关/合成拒绝；5本机/4合成，累计十一场33/22。
+  完整仍因工具漏点原“更多功能”未过，工具已补真实导航与可见命中，6项红→绿，尚未复跑。
+  首input native6ab92376正常stable，工具栏无翻译安装、真实Alt+I成立，
+  但0begin/Provider；已定位并红→绿修复原KG默认快捷键交后台的宿主接管缺口（3原mapping/8聚焦）。
+  contentEditable结构保护、retarget及输入真实native仍未完成，悬停/划词未因保存开关就算通过。
+  Alt+I窄接管新增独审13项加原mapping3项限定PASS。当前并行实现原输入栏Undo/retarget/open-shadow及guide本机
+  跨文档/重启存储；guide独审GS-R1原子发布覆盖竞态已修，106/106、原Sve/Rve2场及三真实Node跨进程通过。
+  第十二content46b3b8ef为3本机/2替身，累计36/24；持久化read false→dismiss true→新实例read true实际成立，
+  完整仍失败于工具保存设置后点击已退役旧面板。采集已改等新装载完成并确认旧面板消失，7工具反例红→绿。
+  第九扩展side0451c5dd为2本机/1模型替身，累计22本机/13模型替身/2免费替身；实际组合开始及阻止早提交成立，
+  CDP提交后仍未采到结束事件，正在比对最小对照与原UI，不能无变化重跑。物理OS IME仍未证明，
+  两场纯Chromium诊断已证CDP结束事件isTrusted=false、后继真实Enter isComposing=false，未伪造可信结束事件。
+  后继已定位side结束事件由preload可信门拦截；实际原wX/CX加实际preload模型9/9通过，物理OS IME保持未证明，
+  不放松产品门、不再同假设重跑。原input第二场e6a1167d为2本机/1替身，Alt+I写回与current-ui分类实际成立，
+  无目标chip仍未定位；第三ab7ccb21新增只读trace证明remember有效、L2的showBar=false后原mu主动关闭，
+  仍需区分选区Aw显式隐藏与设备判定。实测touchPoints10及pointerFine=true并存，不擅自强制鼠标模式。
+  第三2本机/1替身，输入三场累计5本机/2替身；下一场增加原生End收拢光标，区分整框与选区路径。
+  value控件/深shadow新独审119聚焦/29原life限定PASS；IC-R1原chip合成展开五反例红→绿，真实控件门补齐。
+  retarget自动目标偏好已接窄typed提交：原O不再通用storage，main一次CAS，origin原栏/Undo保持且新begin新默认。
+  188相关加runtime50项通过、实际原L2新增三场合计32通过；全局typecheck及目标lint通过，独立审核进行中。
+  独审IT-R1真实guard全链/Store红态揭示A保存后取消、B保存但回执prev落后导致活facade陈旧；已补安装baseRevision
+  的main单字段链证明、单调采用已存事实与旧操作写回资格分离、私有tu读当前默认及ia清缓存。82前端、160后端、
+  原life33通过，修后全局type/lint通过；最终新独立24反例加13文件266/266、实际原保存成功/失败后Undo两场通过，
+  `input-target-independent-review.json`限定PASS；原REPAIR和失败另存。第四input461c1508原生End后走整框Cme，
+  原去句尾标点使合成server拒绝；2本机/1替身/1拒绝，四场累计7本机/3替身，已修固定分段工具，仍未native通过。
+  第十三content4809830e为5/4，重装后guide保持但侧栏pointerEvents=none；第十四44ed3d73为5/4，
+  加实际离开再进入后已真实打开侧栏，关闭入口仍不可交互；14场累计46本机/32替身。第十五11b448a6首hover
+  回执超时3本机/2替身，累计49/34。独立采集诊断指出postEntryUi为更早样本，不能断言关闭时pointerEvents；
+  同文档activate复用首次代码owner，最新install SHA不能识别当前实例；旧Node过滤器空回执也不能证明鼠标未到。
+  正重定有界三处hover诊断，读取实际当前lifecycle/Node/hit/nativeevent，产品根因仍unknown，不重复完整矩阵碰运气。
+  §19悬停独立purpose/main服务冻结/原Qw-T1-MO接线实施中，保留多段分段与原渲染；新增原位/离树原文私有oracle。
+  hover-ledger4df06468实际Chromium DOM23/23，0网络/Provider，目标/祖先ABA及网页同字节修改拒绝；首场工具误用
+  dispose失败保留。尚未独审，不作原悬停native通过。原options已有触控设备鼠标模式switch，正接原localConfig布尔
+  到窄CAS及私有可信change回执，保持Ru默认而不伪造设备。hover新独审HR-R1 loading误判、R2旧main操作未取消、
+  R3原nge延迟队列最终提交漏复验、R4原OQe初始化被无条件MO继承拒绝，均保留红态并已修；最终新独审14反例、
+  11文件191项零跳过PASS，范围为代码/原函数/DOM组合，不是整装真实悬停。
+  30项实际DOM生产guard/ledger及原Qw-T1-MO-bO组合c5a888ad通过，trust/分段/服务/render helper明确为替身，
+  不作真实用户悬停证明。后端179及前端95通过；第16content9addc520为1本机0替身，累计50/34，popup真实翻译点击
+  后0请求，未进入三处hover诊断，原因尚未归属，不能倒推HR-R4即历史根因。最终typecheck已通过。
+  input第五97b63f3b因工具误假设原switch默认false提前失败；第六fa9c8d38真实命中switch后device-event拒保存，
+  二场各1本机0Provider；六场累计9本机/3替身请求（1拒绝）。设备独审DM-R1微任务时序、DM-R2 history.pushState
+  route/节点ABA及DM-R3程序click产生可信change均修复；最终127独立回归/16原链与fa67a172真实平台九场限定PASS。
+  门绑定native dispatch/精确activation/Navigation及MO世代，不扩近期手势时间窗；完整原options整装后继验收。
+  第一场整装hover79b9706a稳定正常退出，1本机/0Provider，合成负控通过但真实Alt到达后0begin，原因调查中；
+  不以代码审核替代native门。§20划词guard/patch及独立selection主通道正在并行实施。
+  输入第七50cf3e98原mouseMode真实false→true、revision1→2→3及新实例读取已由独审原件限定PASS；input实际写回
+  不含原已剥掉触发句点，工具误期待自动补回已修。第八f5a2d91c输入结果/当前UI来源通过，原目标chip点击回执为空；
+  两场各2本机/1替身，八场累计13/5（历史1拒绝），整体输入仍未过。第二hover2af0cdb7原鼠标模式前置通过但仍0begin，
+  两场累计2本机/0Provider；不再归因设备门。后继只读Y2/Qw/原Alt回调与chip原生事件诊断，暂停重复整装矩阵。
+  设备PASS绑定历史fa67a172/50cf3e98源码，不覆盖正在实施的划词及跨purpose偏好投影增量；新风险另审。
+  §20本机纯划词候选已完整装配：独立typed用途/lazy Provider、真实选区身份、私有原浮层信道、三服务CAS与双偏好
+  完整回执；不改AI/Pro权益。后端193、原guard模型14/固定原函数6通过，root翻译集成674/674零跳过及Node类型通过；
+  新独立完整风险审核已启动，真实划词UI/服务质量仍未验。生成树后继移出登记与投影前排水已纳入当前候选。
+  新独审首个真实DOM307e4a8b stable/正常退出/0网络，但构造guard报“划词原生环境不兼容”、22检查未执行；
+  正核Range属性原型归属，不修改探针绕过生产构造失败；暂停整装直到修复。全局typecheck通过不替代原生资格。
+  已确认四个Range边界属性在AbstractRange：改有界原型链读取native accessor，继承模型先红后绿；af11f448真实
+  DOM构造与22项初步通过。独审发现初始登记故障oracle被投影预算错误遮蔽，正改为精确revoke调用与缩树后复验，
+  并核原图标观察目标释放，不能据初步22项关闭此两门。hover诊断b1731607工具返回函数对象不可clone，1本机/0调用，
+  已改安装表达式返回void并保留失败；候选产品未因该工具错误修改。
+  后继hover诊断ae9a18fb稳定正常退出，1本机/0调用，原模式保存通过但目标无实际输入事件且capture无display surface；
+  仅三次Y2初始化暂停均恢复，尚无Qw注册事实，原因未定。四场hover累计4本机/0Provider；下一场增加只读原生view
+  挂载/可见/bounds记录，诊断截图失败单列，绝不作为视觉通过。工具16/16零跳过；首次缺资产环境的14/1/1结果保留。
+  划词854aa024真实DOM 24项中22通过：首次生成树登记失败未撤投影、已移除图标仍强引用两门红；原854观察器门
+  后继将按直接强Map持有判据澄清，不能据断开与否推断GC。独立实际sF检测另24/1红：关闭同语种翻译时仍走
+  原google-model/background/server依赖。三项正修，代码集成230/230不覆盖这些红；不宣告划词完成。
+  三修后a0b932ae真实DOM24/24、0网络、stable/exit0；新的`selection-independent-review.json`限定PASS，
+  去重256项（最终受影响70/70）、原函数14场，四项SR缺陷关闭，真实用户原UI门仍开放。根回收按强Map直接
+  证据，原生MO弱观察保留以隔离脱离根的晚生成节点，不把强制disconnect当产品要求。
+  第五hover dd8737a2诊断完成、stable/exit0、1本机0Provider：原生view挂载/可见/bounds正常，真实mousemove/Alt
+  到达当前guard，但0begin且未观察到Qw；不归因此前capture失败。原Y2/ki/Ru+facade/life六场只读回放true可注册，
+  已定位工具install完成不等待原fE异步初始化，正在补fE/Y2阶段观测。hover累计5场5本机/0Provider。
+  第九input诊断5a690bee stable、1本机0Provider，停在首input定位的双RAF等待，175秒预算退出，exit非零/willQuit=false；
+  输入累计9场14本机/5替身（历史1拒绝）。采集器改先focus、两次稳定几何/命中读及每次read实际deadline，仍要求
+  原生可信click精确命中；18工具反例通过，尚未复验native，不把工具修改称产品修复。
+  §21 CE结构写回/独立当前UI投影、§22单manifest原子设置词库核已形成实施差量；现有持久化parser提取30/30，
+  原schema/FD保护不变，新存储核未装配产品。原CE真实DOM可行性工具和新核并行开发，完整交付继续。
+  完整P1–P5未完成、全量集成门未关闭；output仍0.1.18。
+  原件/审核/失败见执行稿§10–§19与log，未提交本轮候选。
 - 2026-11-07 用户再次明确自行推进，不用等待确认。干净接管`6ba6a3660157326875fa7a635e5104124c7697d4`。
   已按执行稿§9完成原content固定用户页3段确定性双语→还原，两轮正常退出；原20JS未改，原custom1协议/分段/
   恢复路径均复用。两轮loopback8/替身翻译6/Session拒绝132（含哨兵2），未调用真实Provider，src/output未改。
@@ -1848,7 +2295,7 @@ normal五产物与既有验收字节一致；未重新构建或重复产品冒�
 
 ## 下一唯一执行任务
 
-按用户“遇难停止”完成本地候选与失败记录收尾后汇报；当前不再启动修复或验证。后继若恢复，先定位本轮预览退出阻塞，不能重跑无差量候选碰运气。当前选定程序仍在 `D:\AIbrowse\output\`，旧 FIRST 身份不因源码修复自动改变。
+按2026-11-07/08最新“自行推进、完成再停”授权持续实施翻译P0–P5：先关闭§20划词独审的登记失败、根记录回收和前置检测三项，再复验真实DOM；并行以只读原生view状态定位悬停/输入目标栏入口，随后完成§21富文本输入与T64本地备份等剩余范围。独立审核及完整验证未完成前不替换`D:\AIbrowse\output\`的0.1.18。旧FIRST、预览退出与历史停止指令仅为下列历史记录，不覆盖最新翻译实施授权。
 
 以下为此前任务收尾历史，停止/禁重建指令由本次明确修复授权在相应范围替代，旧证据及未执行事实保持。
 

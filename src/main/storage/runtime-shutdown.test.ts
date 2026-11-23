@@ -232,6 +232,7 @@ function mainFixture(digestFailure = false, duringStartup = false, trayEnabled =
     }),
   });
   const research = { ...producer('research'), shutdown: closed };
+  const translation = producer('translation');
   const digest = {
     stopAdmission: () => {
       order.push('seal:digest');
@@ -329,6 +330,7 @@ function mainFixture(digestFailure = false, duringStartup = false, trayEnabled =
     sourceIpcAdmissionOpen: true,
     watchShutdownStarted: false,
     conversationService: producer('conversation'),
+    translationWorkspace: translation,
     browserLibraryService: { dispose: libraryDisposed },
     startupDataInitializing: false,
     researchMaintenance: research,
@@ -433,6 +435,7 @@ function mainFixture(digestFailure = false, duringStartup = false, trayEnabled =
     root,
     context,
     order,
+    translation,
     digest,
     watch,
     watchPending,
@@ -472,6 +475,7 @@ describe('实际 main 接线 AST 集成', () => {
     expect(fixture.root.isOpen()).toBe(true);
     expect(fixture.watch.stop).not.toHaveBeenCalled();
     expect(fixture.digest.abort).not.toHaveBeenCalled();
+    expect(fixture.translation.drainBeforeClose).not.toHaveBeenCalled();
     expect(fixture.snapshots.beginSnapshotShutdown).not.toHaveBeenCalled();
     expect(fixture.showMessageBox).not.toHaveBeenCalled();
     expect(fixture.closed).not.toHaveBeenCalled();
@@ -559,6 +563,8 @@ describe('实际 main 接线 AST 集成', () => {
     const firstDrain = fixture.order.findIndex((step) => step.startsWith('drain:'));
     expect(fixture.order.slice(0, firstDrain)).toContain('seal:watch');
     expect(fixture.order.slice(0, firstDrain)).toContain('seal:digest');
+    expect(fixture.order.slice(0, firstDrain)).toContain('seal:translation');
+    expect(fixture.translation.drainBeforeClose).toHaveBeenCalledOnce();
     expect(fixture.watch.stop).toHaveBeenCalledOnce();
     expect(fixture.closed).not.toHaveBeenCalled();
     fixture.watchPending.resolve();
@@ -572,6 +578,24 @@ describe('实际 main 接线 AST 集成', () => {
     expect(fixture.libraryDisposed).toHaveBeenCalledOnce();
     expect(fixture.quit).toHaveBeenCalledOnce();
     fixture.beforeQuit();
+    expect(fixture.closed).toHaveBeenCalledTimes(6);
+    expect(fixture.libraryDisposed).toHaveBeenCalledOnce();
+  });
+
+  it('翻译原排水尚未完成时不得关闭资源，即使其他生产者已终态', async () => {
+    const fixture = mainFixture();
+    const translationPending = deferred();
+    fixture.translation.drainBeforeClose.mockImplementation(() => translationPending.promise);
+    const work = fixture.shutdown();
+    fixture.watchPending.resolve();
+    fixture.usagePending.resolve();
+    await flush();
+    expect(fixture.order).toContain('seal:translation');
+    expect(fixture.translation.drainBeforeClose).toHaveBeenCalledOnce();
+    expect(fixture.closed).not.toHaveBeenCalled();
+    expect(fixture.libraryDisposed).not.toHaveBeenCalled();
+    translationPending.resolve();
+    await work;
     expect(fixture.closed).toHaveBeenCalledTimes(6);
     expect(fixture.libraryDisposed).toHaveBeenCalledOnce();
   });

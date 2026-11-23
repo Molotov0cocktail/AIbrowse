@@ -36,6 +36,13 @@ describe('release package positive allowlist', () => {
     expect(isAllowedArchivePath('out/release/main/runtime-a1b2.js')).toBe(true);
     expect(isAllowedArchivePath('out/release/preload/index.js')).toBe(true);
     expect(isAllowedArchivePath('out/release/preload/qualified-userscripts.js')).toBe(true);
+    expect(isAllowedArchivePath('out/release/preload/pdf-reader.js')).toBe(true);
+    expect(isAllowedArchivePath('out/release/renderer/pdf-reader.html')).toBe(true);
+    expect(isAllowedArchivePath('resources/pdfjs/LICENSE.txt')).toBe(true);
+    expect(isAllowedArchivePath('resources/pdfjs/other.txt')).toBe(false);
+    expect(isAllowedArchivePath('resources/pdf-lib/LICENSE.txt')).toBe(true);
+    expect(isAllowedArchivePath('resources/pdf-lib/other.txt')).toBe(false);
+    expect(isAllowedArchivePath('out/release/preload/translation-ui.js')).toBe(false);
     expect(isAllowedArchivePath('out/release/preload/other.js')).toBe(false);
     expect(isAllowedArchivePath('out/release/main/idm-handoff-integrity.json')).toBe(false);
     expect(isAllowedArchivePath('resources/idm/idm-handoff.exe')).toBe(false);

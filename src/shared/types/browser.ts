@@ -72,6 +72,9 @@ export interface PageSnapshot {
   viewport?: { scrollX: number; scrollY: number; width: number; height: number };
   selection?: string;
   visibleText?: string;
+  // Current edited UI only; never source evidence or persistent selection excerpts.
+  editableText?: string;
+  editableSelection?: string;
   headings: Array<{ level: number; text: string }>;
   links: Array<{ id: string; text: string; href: string }>;
   // A3：buttons 条目 click 语义元数据——isSubmit（提交类升级 L2）与 ariaExpanded
@@ -81,6 +84,7 @@ export interface PageSnapshot {
     id: string;
     type: string;
     placeholder?: string;
+    // Current control state, possibly translated or script-edited; never source-text evidence.
     value?: string;
     isSubmit?: boolean; // A3：type=submit 的提交类标志
   }>;

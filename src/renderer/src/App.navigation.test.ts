@@ -12,6 +12,7 @@ const hooks = vi.hoisted(() => ({
 }));
 
 vi.mock('react', () => ({
+  useCallback: (callback: unknown) => callback,
   useEffect: () => undefined,
   useRef: (initial: unknown) => ({ current: initial }),
   useState: (initial: unknown) => {

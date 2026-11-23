@@ -202,6 +202,16 @@ describe('classifyIpAddress — IPv6', () => {
     expect(classifyIpAddress('100::1')).toBe('reserved');
   });
 
+  it.each([
+    ['::2600', '0:0:0:0:0:0:0:2600', false],
+    ['2001::4800', '2001:0:0:0:0:0:0:4800', false],
+    ['2600::', '2600:0:0:0:0:0:0:0', true],
+    ['2001:4860::8888', '2001:4860:0:0:0:0:0:8888', true],
+  ])('IPv6 压缩组不改变目标准入 %s', (compressed, expanded, allowed) => {
+    expect(isAllowedPublicAddress(expanded)).toBe(allowed);
+    expect(isAllowedPublicAddress(compressed)).toBe(allowed);
+  });
+
   it('site-local（fec0::/10 废弃）与 IETF/benchmarking 段保留（显式 allowlist）', () => {
     expect(classifyIpAddress('fec0::1')).toBe('reserved'); // site-local
     expect(classifyIpAddress('fec0:1234::1')).toBe('reserved'); // site-local 余部

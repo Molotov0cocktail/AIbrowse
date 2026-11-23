@@ -4,6 +4,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import react from '@vitejs/plugin-react';
 import { runtimeCompileProfile } from './tools/data-qualification/runtime/build-profile';
 import { lifecycleBuild } from './tools/build/lifecycle-build';
+import { sandboxPreloadBoundary } from './tools/build/sandbox-preload';
 import {
   releaseModuleReport,
   releaseAssetManifest,
@@ -90,12 +91,16 @@ export default defineConfig(({ mode }) => ({
   },
   preload: {
     define: { __E2_RUNTIME_QUALIFICATION__: JSON.stringify(mode === 'runtime-qualification') },
-    plugins: [runtimeCompileProfile(mode === 'runtime-qualification'), externalizeDepsPlugin()],
+    plugins: [runtimeCompileProfile(mode === 'runtime-qualification'), sandboxPreloadBoundary()],
     build: {
       outDir: outputDirectory(mode, 'preload'),
+      // Sandboxed preload cannot require a shared chunk or a Node dependency at runtime.
+      isolatedEntries: true,
+      externalizeDeps: false,
       rollupOptions: {
         input: {
           index: resolve(__dirname, 'src/preload/index.ts'),
+          'pdf-reader': resolve(__dirname, 'src/preload/pdf-reader.ts'),
           'qualified-userscripts': resolve(__dirname, 'src/preload/qualified-userscripts.ts'),
         },
       },
@@ -119,7 +124,10 @@ export default defineConfig(({ mode }) => ({
     build: {
       outDir: outputDirectory(mode, 'renderer'),
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/renderer/index.html') },
+        input: {
+          index: resolve(__dirname, 'src/renderer/index.html'),
+          'pdf-reader': resolve(__dirname, 'src/renderer/pdf-reader.html'),
+        },
       },
     },
   },

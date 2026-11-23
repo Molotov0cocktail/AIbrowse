@@ -921,6 +921,18 @@ describe('ConversationService — previewContext', () => {
     expect(Object.hasOwn(preview, 'visibleText')).toBe(false);
     expect(Object.hasOwn(preview, 'headings')).toBe(false);
   });
+  it('编辑态选区预览保留字数但不回传正文', async () => {
+    const f = makeService();
+    f.browser.activeTab = makeTab();
+    f.browser.snapshot = makeSnapshot({
+      editableSelection: '当前编辑选区',
+      editableText: '私有草稿',
+    });
+    const preview = await f.service.previewContext();
+    expect(preview).toMatchObject({ mode: 'selection', hasSelection: true, selectionLength: 6 });
+    expect(JSON.stringify(preview)).not.toContain('当前编辑选区');
+    expect(JSON.stringify(preview)).not.toContain('私有草稿');
+  });
 
   it('每次调用实时采集（不缓存）：页面变化后摘要随之变化；无活动 Tab → mode=none', async () => {
     const f = makeService();

@@ -70,6 +70,35 @@ describe('SRT-12 E2 精确职责路径分类', () => {
     expect(lines.filter((line) => /\.(prepare|exec)\(/.test(line))).toEqual([]);
   });
   it.each([
+    ['main/translation/client-event-policy.ts', 1],
+    ['main/translation/render-gate.ts', 1],
+    ['main/translation/client-script.ts', 2],
+    ['main/translation/content-bridge.ts', 1],
+    ['main/translation/document-bootstrap.ts', 1],
+  ] as const)('翻译非SQL接点仅允许当前精确语句：%s', (path, count) => {
+    const lines = readFileSync('src/' + path, 'utf8')
+      .split('\n')
+      .filter((line) => /\.(prepare|exec)\(/.test(line));
+    expect(lines).toHaveLength(count);
+    for (const line of lines) {
+      expect(isReviewedTransferSqlLocation(path, line)).toBe(true);
+      for (const other of [
+        'main/translation/new-reader.ts',
+        path.replace('main/', 'renderer/'),
+        path.replace('main/', 'preload/'),
+        '../' + path,
+      ])
+        expect(isReviewedTransferSqlLocation(other, line)).toBe(false);
+      for (const altered of [
+        line + ' db.exec(input);',
+        'db.prepare(input); ' + line,
+        'db.exec(input);',
+        line.replace(/\.(?:prepare|exec)\(/, '.exec(input); other.prepare('),
+      ])
+        expect(isReviewedTransferSqlLocation(path, altered)).toBe(false);
+    }
+  });
+  it.each([
     'main/browser-library/browser-library-repository.ts',
     'main/browser-library/browser-library-store.ts',
     'main/research/repository/research-transfer-validation.ts',

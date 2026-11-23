@@ -17,6 +17,27 @@ import { TrayController } from './ui/tray-controller';
 import { TrayPreferences } from './ui/tray-preferences';
 import { createUserScriptFeature } from './userscript-ui';
 import { createIdmFeature } from './idm-ui';
+import { TranslationWorkspaceService } from './translation/translation-workspace-service';
+import { transcribeWave } from './translation/audio-transcription';
+import { translateImageRegion } from './translation/vision-translation';
+import { SubtitlePlaybackClock } from './browser/subtitle-playback-clock';
+import { WebAudioImport } from './browser/web-audio-import';
+import { PdfReader } from './translation/pdf-reader';
+import { stageWhisper } from './translation/local-whisper';
+import { recognizeLocalOcr } from './translation/local-ocr';
+import { translateRecognizedRegion } from './translation/recognized-region-text';
+import { TranslationRegionCapture } from './browser/translation-region-capture';
+import type {
+  PdfWorkspaceExportRequest,
+  PdfWorkspaceRecognizeRequest,
+  WorkspaceTabRequest,
+} from '../shared/types/translation-workspace';
+import type { PdfSaveReply } from '../shared/translation-pdf-layout';
+import type {
+  RegionCropRequest,
+  RegionSelectionReference,
+  RegionTranslateRequest,
+} from '../shared/types/translation-region';
 import {
   createQualifiedScriptFeature,
   type QualifiedScriptFeature,
@@ -86,10 +107,11 @@ import { hasQualificationLaunchArgument } from './watch/qualification/launch-mod
 import { createHash, randomUUID } from 'node:crypto';
 import { createServer, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
-import { join } from 'node:path';
+import { basename, dirname, isAbsolute, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { link, mkdtemp, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { setTimeout as waitForFileHandle } from 'node:timers/promises';
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron';
 import { BrowserControllerImpl } from './browser/browser-controller';
 import { handleUiBrowserContentVisible } from './browser/content-visible-ipc';
@@ -215,7 +237,7 @@ import type {
 // Second Stage（S3 最小装配 → S4 完整 IPC/bridge）：AI 共读子系统装配——
 // 事件回调转发主窗口 send（§3.1/§4，事件只发主窗口）；invoke 通道 S4 全部落地（§4.1）。
 import { CredentialTargetGuard } from './ai/credential-target-guard';
-import { ConfigStore, validateProviderConfig } from './ai/config-store';
+import { ConfigStore, isProviderAuthorized, validateProviderConfig } from './ai/config-store';
 import { SecureCredentialStoreImpl, type SecureCredentialStore } from './ai/credential-store';
 import { SafeStorageCipher } from './ai/safe-storage-cipher';
 import { ConversationServiceImpl } from './ai/conversation-service';
@@ -529,6 +551,71 @@ let trayPreferences: TrayPreferences | null = null;
 let userScriptService: UserScriptService | null = null;
 let idmService: IdmDownloadService | null = null;
 let qualifiedScripts: QualifiedScriptFeature | null = null;
+let translationWorkspace: TranslationWorkspaceService | null = null;
+let subtitlePlaybackClock: SubtitlePlaybackClock | null = null;
+let webAudioImport: WebAudioImport | null = null;
+let pdfReader: PdfReader | null = null;
+let pdfFileJob: {
+  id: string;
+  owner: string;
+  controller: AbortController;
+  publishing: boolean;
+} | null = null;
+
+async function removePdfTemporaryEntry(operation: () => Promise<void>): Promise<boolean> {
+  for (const delay of [0, 10, 20, 40]) {
+    if (delay) await waitForFileHandle(delay);
+    try {
+      await operation();
+      return true;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException | undefined)?.code;
+      if (code === 'ENOENT') return true;
+      if (
+        process.platform !== 'win32' ||
+        (code !== 'EPERM' && code !== 'EBUSY' && code !== 'ENOTEMPTY')
+      )
+        return false;
+    }
+  }
+  return false;
+}
+let localOcrBusy = false;
+
+async function recognizeWithChosenOcr(
+  win: BrowserWindow,
+  png: Buffer,
+  signal: AbortSignal,
+  isCurrent: () => boolean,
+) {
+  const current = () => !signal.aborted && isCurrent() && !win.isDestroyed();
+  if (localOcrBusy || !current() || process.platform !== 'win32' || process.arch !== 'x64')
+    return null;
+  localOcrBusy = true;
+  try {
+    const runtime = await dialog.showOpenDialog(win, {
+      title: '选择已核验的本机 OCR 运行目录',
+      properties: ['openDirectory'],
+    });
+    if (!current() || runtime.canceled || runtime.filePaths.length !== 1) return null;
+    const model = await dialog.showOpenDialog(win, {
+      title: '选择 PP-OCRv5 模型目录',
+      properties: ['openDirectory'],
+    });
+    if (!current() || model.canceled || model.filePaths.length !== 1) return null;
+    return await recognizeLocalOcr(
+      app.getPath('temp'),
+      runtime.filePaths[0],
+      model.filePaths[0],
+      png,
+      signal,
+      current,
+    );
+  } finally {
+    localOcrBusy = false;
+  }
+}
+let translationRegionCapture: TranslationRegionCapture | null = null;
 let trayError: string | null = null;
 // S4：config:providers:* handler 需要直接引用生产 ConfigStore/凭据实例
 let configStore: ConfigStore | null = null;
@@ -868,6 +955,7 @@ function shutdownRuntime(): Promise<void> {
       watchExportService,
       watchNotifications,
       watchWindowsNotifications,
+      translationWorkspace,
       {
         beginShutdown: () => {
           void diagnosticService.invalidateAndDrain();
@@ -911,6 +999,7 @@ function shutdownRuntime(): Promise<void> {
       'export',
       'notifications',
       'windows-notifications',
+      'translation',
       'diagnostics',
       'scheduler',
       'digest-scheduler',
@@ -1523,6 +1612,12 @@ if (!gotLock) {
           channel === IPC.DataTransferStart ||
           channel === IPC.DataTransferCancel ||
           channel === IPC.DataTransferRecoverOriginal ||
+          channel === IPC.TranslationWorkspaceCancel ||
+          channel === IPC.SubtitleClockCancel ||
+          channel === IPC.WebAudioImportCancel ||
+          channel === IPC.PdfWorkspaceCancel ||
+          channel === IPC.PdfWorkspaceRelease ||
+          channel === IPC.TranslationRegionCancel ||
           channel === IPC.BrowserLibraryStatus ||
           channel === IPC.AppPreferencesGet ||
           channel === IPC.ConversationStorageStatus
@@ -1817,6 +1912,258 @@ if (!gotLock) {
         qualifiedScripts?.remove((payload as { id: QualifiedScriptId }).id) ?? scriptsUnavailable(),
     );
     handle(IPC.QualifiedScriptsMenu, () => qualifiedScripts?.showMenu() ?? false);
+    handle(
+      IPC.TranslationWorkspaceRun,
+      (payload, isCurrent, owner) =>
+        translationWorkspace?.start(payload, owner, isCurrent) ?? {
+          ok: false,
+          code: 'unconfigured',
+        },
+    );
+    handle(
+      IPC.TranslationWorkspaceCancel,
+      (payload, _isCurrent, owner) =>
+        translationWorkspace?.cancel((payload as { id: string }).id, owner) ?? false,
+    );
+    handle(
+      IPC.TranslationWorkspaceSave,
+      (payload, isCurrent, owner) =>
+        translationWorkspace?.save((payload as { id: string }).id, owner, isCurrent) ??
+        'unavailable',
+    );
+    handle(IPC.SubtitleClockStart, (payload, isCurrent, owner) => {
+      const { id, tabId } = payload as WorkspaceTabRequest;
+      return (
+        subtitlePlaybackClock?.start(id, tabId, owner, isCurrent) ?? {
+          ok: false,
+          code: 'unavailable',
+        }
+      );
+    });
+    handle(
+      IPC.SubtitleClockRead,
+      (payload, isCurrent, owner) =>
+        subtitlePlaybackClock?.read((payload as { id: string }).id, owner, isCurrent) ?? {
+          ok: false,
+          code: 'expired',
+        },
+    );
+    handle(
+      IPC.SubtitleClockCancel,
+      (payload, _isCurrent, owner) =>
+        subtitlePlaybackClock?.cancel((payload as { id: string }).id, owner) ?? false,
+    );
+    handle(IPC.WebAudioImport, (payload, isCurrent, owner) => {
+      const { id, tabId } = payload as WorkspaceTabRequest;
+      return (
+        webAudioImport?.read(id, tabId, owner, isCurrent) ?? { ok: false, code: 'unavailable' }
+      );
+    });
+    handle(
+      IPC.WebAudioImportCancel,
+      (payload, _isCurrent, owner) =>
+        webAudioImport?.cancel((payload as { id: string }).id, owner) ?? false,
+    );
+    handle(IPC.PdfWorkspaceRead, (payload, isCurrent, owner) => {
+      const { id, bytes } = payload as { id: string; bytes: ArrayBuffer };
+      if (!isCurrent()) return { ok: false, code: 'cancelled' };
+      if (pdfFileJob) return { ok: false, code: 'unavailable' };
+      if (!pdfReader) {
+        const workerSession = session.fromPartition('aibrowse-pdf-reader', { cache: false });
+        const root = join(__dirname, '../renderer');
+        let entry = pathToFileURL(join(root, 'pdf-reader.html')).href;
+        if (__RELEASE__) {
+          const assets = JSON.parse(
+            readFileSync(join(root, 'asset-manifest.json'), 'utf8'),
+          ) as AppAssetManifest;
+          installAppAssetProtocol(workerSession.protocol, root, assets);
+          entry = new URL('./pdf-reader.html', APP_ENTRY_URL).href;
+        } else if (process.env['ELECTRON_RENDERER_URL'] && !app.isPackaged) {
+          entry = new URL('/pdf-reader.html', process.env['ELECTRON_RENDERER_URL']).href;
+        }
+        pdfReader = new PdfReader(
+          workerSession,
+          join(__dirname, '../preload/pdf-reader.js'),
+          entry,
+        );
+      }
+      return pdfReader.read(id, owner, bytes, isCurrent);
+    });
+    handle(IPC.PdfWorkspaceRecognize, async (payload, isCurrent, owner) => {
+      const { id, documentId, page, region } = payload as PdfWorkspaceRecognizeRequest;
+      const win = mainWindow;
+      const reader = pdfReader;
+      if (!win || !reader || !isCurrent()) return { ok: false, code: 'unavailable' };
+      if (pdfFileJob || localOcrBusy) return { ok: false, code: 'busy' };
+      const currentDocument = reader.bind(documentId, owner);
+      if (!currentDocument()) return { ok: false, code: 'expired' };
+      const job = { id, owner, controller: new AbortController(), publishing: false };
+      pdfFileJob = job;
+      const deadline = AbortSignal.timeout(45_000);
+      const signal = AbortSignal.any([deadline, job.controller.signal]);
+      const current = () =>
+        pdfFileJob === job && !signal.aborted && isCurrent() && currentDocument();
+      try {
+        const raster = await reader.rasterize(id, owner, documentId, page, region, current);
+        if (raster.ok && current()) {
+          const boxes = await recognizeWithChosenOcr(win, Buffer.from(raster.png), signal, current);
+          if (
+            boxes &&
+            current() &&
+            reader.recordRecognition(documentId, owner, page, region, boxes)
+          )
+            return { ok: true, boxes, preview: raster.png };
+        }
+      } catch {
+        // File details and local runtime output stay in the sandboxed task.
+      } finally {
+        if (pdfFileJob === job) pdfFileJob = null;
+      }
+      return {
+        ok: false,
+        code: deadline.aborted
+          ? 'timeout'
+          : job.controller.signal.aborted || !isCurrent() || !currentDocument()
+            ? 'expired'
+            : 'unavailable',
+      };
+    });
+    handle(IPC.PdfWorkspaceExport, async (payload, isCurrent, owner): Promise<PdfSaveReply> => {
+      const { id, documentId, rows, format } = payload as PdfWorkspaceExportRequest;
+      const win = mainWindow;
+      const reader = pdfReader;
+      if (!win || !reader || !isCurrent() || pdfFileJob) return 'unavailable';
+      const currentDocument = reader.bind(documentId, owner);
+      if (!currentDocument()) return 'expired';
+      const job = { id, owner, controller: new AbortController(), publishing: false };
+      pdfFileJob = job;
+      const current = () =>
+        pdfFileJob === job &&
+        !job.controller.signal.aborted &&
+        isCurrent() &&
+        win === mainWindow &&
+        currentDocument();
+      try {
+        const result = await reader.export(id, owner, documentId, rows, format, current);
+        if (!current()) return 'expired';
+        if (!result.ok) return 'unavailable';
+        const choice = await dialog.showSaveDialog(win, {
+          title: '保存翻译 PDF',
+          defaultPath: format === 'translated' ? '译文.pdf' : '双语对照.pdf',
+          filters: [{ name: 'PDF', extensions: ['pdf'] }],
+        });
+        if (!current()) return 'expired';
+        if (choice.canceled) return 'cancelled';
+        if (!isAbsolute(choice.filePath) || !/^[^:]+\.pdf$/iu.test(basename(choice.filePath)))
+          return 'unavailable';
+        const temporary = await mkdtemp(join(dirname(choice.filePath), '.aibrowse-pdf-'));
+        const file = join(temporary, 'completed.pdf');
+        let outcome: 'expired' | 'saved' | 'unavailable' = 'expired';
+        try {
+          if (current()) {
+            await writeFile(file, new Uint8Array(result.pdf), { flag: 'wx', flush: true });
+            if (current()) {
+              job.publishing = true;
+              await link(file, choice.filePath);
+              outcome = 'saved';
+            }
+          }
+        } catch {
+          outcome = 'unavailable';
+        }
+        await removePdfTemporaryEntry(() => unlink(file));
+        if (await removePdfTemporaryEntry(() => rmdir(temporary))) return outcome;
+        logWarn('main', 'PDF 导出的暂存目录清理失败');
+        return outcome === 'saved' ? 'saved-cleanup-failed' : 'cleanup-failed';
+      } catch {
+        return 'unavailable';
+      } finally {
+        if (pdfFileJob === job) pdfFileJob = null;
+      }
+    });
+    handle(IPC.PdfWorkspaceCancel, (payload, _isCurrent, owner) => {
+      const { id } = payload as { id: string };
+      const reading = pdfReader?.cancel(id, owner) ?? false;
+      if (pdfFileJob?.id !== id || pdfFileJob.owner !== owner) return reading;
+      if (pdfFileJob.publishing) return false;
+      pdfFileJob.controller.abort();
+      return true;
+    });
+    handle(
+      IPC.PdfWorkspaceRelease,
+      (payload, _isCurrent, owner) =>
+        pdfReader?.release((payload as { id: string }).id, owner) ?? false,
+    );
+    handle(IPC.TranslationRegionStart, (payload, isCurrent, owner) => {
+      const { id, tabId } = payload as WorkspaceTabRequest;
+      return (
+        translationRegionCapture?.start(id, tabId, owner, isCurrent) ?? {
+          ok: false,
+          code: 'unavailable',
+        }
+      );
+    });
+    handle(IPC.TranslationComicStart, (payload, isCurrent, owner) => {
+      const { id, tabId } = payload as WorkspaceTabRequest;
+      return (
+        translationRegionCapture?.start(id, tabId, owner, isCurrent, 'comic') ?? {
+          ok: false,
+          code: 'image-missing',
+        }
+      );
+    });
+    handle(
+      IPC.TranslationRegionCrop,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.crop(payload as RegionCropRequest, owner, isCurrent) ?? {
+          ok: false,
+          code: 'expired',
+        },
+    );
+    handle(
+      IPC.TranslationRegionTranslate,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.translate(
+          payload as RegionTranslateRequest,
+          owner,
+          isCurrent,
+        ) ?? { ok: false, code: 'unconfigured' },
+    );
+    handle(
+      IPC.TranslationRegionRecognize,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.recognize(
+          payload as RegionSelectionReference,
+          owner,
+          isCurrent,
+        ) ?? { ok: false, code: 'unavailable' },
+    );
+    handle(
+      IPC.TranslationRegionTranslateText,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.translate(
+          payload as RegionTranslateRequest,
+          owner,
+          isCurrent,
+          'text',
+        ) ?? { ok: false, code: 'unconfigured' },
+    );
+    handle(
+      IPC.TranslationRegionDiscard,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.discard((payload as { id: string }).id, owner, isCurrent) ??
+        false,
+    );
+    handle(
+      IPC.TranslationRegionValid,
+      (payload, isCurrent, owner) =>
+        translationRegionCapture?.valid((payload as { id: string }).id, owner, isCurrent) ?? false,
+    );
+    handle(
+      IPC.TranslationRegionCancel,
+      (payload, _isCurrent, owner) =>
+        translationRegionCapture?.cancel((payload as { id: string }).id, owner) ?? false,
+    );
     handle(
       IPC.IdmSend,
       (payload, isCurrent) =>
@@ -2459,7 +2806,10 @@ if (!gotLock) {
       handleUiBrowserContentVisible(payload, {
         isTrusted: mainWindow !== null && isTrustedSender(event, mainWindow, token),
         warn: (message) => logWarn('main', message),
-        setContentVisible: (visible) => browserController?.setContentVisible(visible),
+        setContentVisible: (visible) => {
+          if (!visible) subtitlePlaybackClock?.stop();
+          browserController?.setContentVisible(visible);
+        },
       });
     });
     const rendererReady = (event: IpcMainEvent, payload: unknown, token: unknown): void => {
@@ -3451,12 +3801,117 @@ async function assembleBrowserWindow(): Promise<void> {
     },
     onTabsStateChanged: (state) => {
       diagnosticTabCount = Math.min(1_000_000, state.tabs.length);
+      subtitlePlaybackClock?.updateActiveTab(state.activeTabId);
+      webAudioImport?.updateActiveTab(state.activeTabId);
+      translationRegionCapture?.updateActiveTab(state.activeTabId);
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
         win.webContents.send(IPC.TabsUpdated, state);
       }
     },
   });
   browserController = controller;
+  subtitlePlaybackClock?.stop();
+  subtitlePlaybackClock = new SubtitlePlaybackClock((tabId) =>
+    controller.observeActiveUserDocument(tabId),
+  );
+  webAudioImport?.stop();
+  webAudioImport = new WebAudioImport((tabId) => controller.observeActiveUserDocument(tabId));
+  const workspaceProvider = () => {
+    const store = configStore;
+    const credentialStore = credentials;
+    if (!mainRootIsOpen() || !store || !credentialStore) return null;
+    const config = store.get(PROVIDER_KIND_OPENAI_COMPATIBLE);
+    if (!config) return null;
+    const version = store.getVersion();
+    const generation = credentialStore.getGeneration?.(config.providerId);
+    const mutation = credentialStore.getMutationVersion?.(config.providerId);
+    const isCurrent = () =>
+      mainRootIsOpen() &&
+      configStore === store &&
+      credentials === credentialStore &&
+      store.getVersion() === version &&
+      credentialStore.getMutationVersion?.(config.providerId) === mutation;
+    const isCredentialCurrent = () =>
+      credentialStore.getGeneration?.(config.providerId) === generation;
+    return { config, credentialStore, isCurrent, isCredentialCurrent };
+  };
+  translationRegionCapture?.clear();
+  translationRegionCapture = new TranslationRegionCapture(
+    (tabId) => controller.getRegionCaptureTarget(tabId),
+    (png) => nativeImage.createFromBuffer(png, { scaleFactor: 1 }),
+    () => {
+      const snapshot = workspaceProvider();
+      if (!snapshot || !isProviderAuthorized(snapshot.config, snapshot.credentialStore))
+        return null;
+      const { config, credentialStore, isCurrent, isCredentialCurrent } = snapshot;
+      return {
+        target: config.baseUrl,
+        model: config.model,
+        isCurrent: () => isCurrent() && isCredentialCurrent(),
+        translate: (...args) => translateImageRegion(config, credentialStore, ...args),
+        translateText: (boxes, language, signal, current) => {
+          const workspace = translationWorkspace;
+          return workspace
+            ? translateRecognizedRegion(workspace, boxes, config.baseUrl, language, signal, current)
+            : Promise.resolve(null);
+        },
+      };
+    },
+    (png, signal, isCurrent) => recognizeWithChosenOcr(win, png, signal, isCurrent),
+  );
+  translationWorkspace = new TranslationWorkspaceService({
+    resolveLocalAudio: async (signal, isCurrent) => {
+      const current = () => !signal.aborted && isCurrent() && !win.isDestroyed();
+      if (!current() || process.platform !== 'win32' || process.arch !== 'x64') return null;
+      const engine = await dialog.showOpenDialog(win, {
+        title: '选择 Whisper v1.9.4 Windows CPU x64 引擎目录',
+        properties: ['openDirectory'],
+      });
+      if (!current() || engine.canceled || engine.filePaths.length !== 1) return null;
+      const weights = await dialog.showOpenDialog(win, {
+        title: '选择 ggml-small-q5_1.bin 本地模型',
+        properties: ['openFile'],
+        filters: [{ name: 'Whisper 模型', extensions: ['bin'] }],
+      });
+      if (!current() || weights.canceled || weights.filePaths.length !== 1) return null;
+      return stageWhisper(
+        app.getPath('temp'),
+        engine.filePaths[0],
+        weights.filePaths[0],
+        signal,
+        current,
+      );
+    },
+    resolveModel: async () => {
+      const snapshot = workspaceProvider();
+      if (!snapshot) return null;
+      const { config, credentialStore, isCurrent, isCredentialCurrent } = snapshot;
+      const provider = await resolveProvider(config, credentialStore);
+      return provider && isCurrent() && isCredentialCurrent()
+        ? {
+            provider,
+            model: config.model,
+            target: config.baseUrl,
+            isCurrent,
+            isCredentialCurrent,
+            transcribe: (...args) => transcribeWave(config, credentialStore, ...args),
+          }
+        : null;
+    },
+    saveSubtitle: async (file, isCurrent) => {
+      if (win.isDestroyed() || !isCurrent()) return 'expired';
+      const result = await dialog.showSaveDialog(win, {
+        title: '保存翻译字幕',
+        defaultPath: '翻译字幕.' + file.extension,
+        filters: [{ name: '字幕文件', extensions: [file.extension] }],
+      });
+      if (!isCurrent()) return 'expired';
+      if (result.canceled || !result.filePath) return 'cancelled';
+      if (!result.filePath.toLowerCase().endsWith('.' + file.extension)) return 'unavailable';
+      await writeFile(result.filePath, file.text, { encoding: 'utf8', flag: 'wx' });
+      return 'saved';
+    },
+  });
   // Background work must never turn page popups into unowned user tabs.
   const taskBrowser = {
     createTab: (url: string) => controller.createTaskTab(url),
@@ -4485,6 +4940,16 @@ function createMainWindow(): BrowserWindow {
   const guard = installUiDocumentSecurity(win.webContents, {
     entry,
     policy: buildUiNavigationPolicy(),
+    onDocumentRetiring: () => {
+      if (mainWindow === win) {
+        translationWorkspace?.interruptUiRequests();
+        subtitlePlaybackClock?.stop();
+        webAudioImport?.stop();
+        pdfReader?.stop();
+        pdfFileJob?.controller.abort();
+        translationRegionCapture?.clear();
+      }
+    },
     onDenied: (_kind, url) =>
       logWarn(
         'main',

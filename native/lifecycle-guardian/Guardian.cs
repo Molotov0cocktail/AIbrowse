@@ -431,6 +431,24 @@ internal static class Guardian
         }
         return result.Append('\\', slashes * 2).Append('"').ToString();
     }
+    private static bool WriterExited(Writer writer)
+    {
+        if (writer == null) return true;
+        uint state = WaitForSingleObject(writer.Handle, 0);
+        Need(state == 0 || state == 258);
+        return state == 0;
+    }
+
+    private static void DrainForRetirement(Stopwatch exit)
+    {
+        stage = "终止Job";
+        if (Active() != 0 && !TerminateJobObject(job, 91)) Need(Active() == 0);
+        stage = "等待Job和writer实际退出";
+        while (Active() != 0 || !WriterExited(main) || !WriterExited(utility))
+        { Need(exit.ElapsedMilliseconds < 10000); Thread.Sleep(10); }
+        Need(exit.ElapsedMilliseconds < 10000);
+    }
+
     private static void Stop(bool allowGrace)
     {
         lock (Sync)
@@ -444,13 +462,11 @@ internal static class Guardian
                 if (graceful)
                 {
                     stage = "等待正常main退出";
-                    while (main != null && WaitForSingleObject(main.Handle, 0) != 0)
+                    while (!WriterExited(main))
                     { Need(exit.ElapsedMilliseconds < 10000); Thread.Sleep(10); }
                 }
-                stage = "终止Job"; Need(TerminateJobObject(job, 91));
-                while (Active() != 0 || (main != null && WaitForSingleObject(main.Handle, 0) != 0))
-                { Need(exit.ElapsedMilliseconds < 10000); Thread.Sleep(10); }
-                if (utility != null) { Need(WaitForSingleObject(utility.Handle, 0) == 0); utility.Handle.Dispose(); utility = null; }
+                DrainForRetirement(exit);
+                if (utility != null) { utility.Handle.Dispose(); utility = null; }
                 if (main != null) { main.Handle.Dispose(); main = null; }
                 Need(!relaunch || graceful);
                 stage = "退休全部writer"; Persist(); job.Dispose(); job = null; ownership.Dispose(); ownership = null;

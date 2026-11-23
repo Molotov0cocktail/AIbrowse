@@ -7,6 +7,7 @@ interface UiDocumentSecurityOptions {
   entry: string;
   policy: UiNavigationPolicy;
   onDenied?(kind: 'navigation' | 'redirect' | 'frame' | 'window', url?: string): void;
+  onDocumentRetiring?(): void;
   onRecovery?(): void;
   onRecoveryFailed(): void;
 }
@@ -20,7 +21,9 @@ export function installUiDocumentSecurity(
   let recoveries = 0;
   const identity = () => ({ owner: contents, frame: contents.mainFrame, url: contents.getURL() });
   contents.on('did-start-navigation', (details) => {
-    if (details.isMainFrame && !details.isSameDocument) guard.beginNavigation();
+    if (!details.isMainFrame || details.isSameDocument) return;
+    guard.beginNavigation();
+    options.onDocumentRetiring?.();
   });
   contents.on('did-frame-navigate', (_event, url, _code, _status, isMainFrame) => {
     if (!isMainFrame) return;
@@ -61,7 +64,11 @@ export function installUiDocumentSecurity(
     options.onDenied?.('window');
     return { action: 'deny' };
   });
-  contents.on('render-process-gone', () => guard.invalidate());
-  contents.once('destroyed', () => guard.invalidate());
+  const invalidate = () => {
+    guard.invalidate();
+    options.onDocumentRetiring?.();
+  };
+  contents.on('render-process-gone', invalidate);
+  contents.once('destroyed', invalidate);
   return guard;
 }

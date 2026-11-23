@@ -128,6 +128,13 @@ async function flush(): Promise<void> {
 const DEADLINE = 1752000000000 + 30_000;
 
 describe('pageSnapshotToChannels — 纯映射', () => {
+  it('当前编辑态和编辑选区不进入Watch证据通道', () => {
+    const result = pageSnapshotToChannels(
+      snapshot({ editableText: 'EDITABLE-CANARY', editableSelection: 'EDITABLE-CANARY' }),
+    );
+    expect(result.ok).toBe(true);
+    expect(JSON.stringify(result)).not.toContain('EDITABLE-CANARY');
+  });
   it('visibleText→mainText；只保留 1..3 级标题；链接规范化；inputs/buttons 零进入', () => {
     const r = pageSnapshotToChannels(snapshot());
     expect(r.ok).toBe(true);

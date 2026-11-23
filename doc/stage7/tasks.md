@@ -249,6 +249,8 @@ B 在恢复前启动及维护后为 2 条，rollback 必须完整保留。H 离�
   已审核的编译期业务查询/参数绑定、固定 FTS 重建、安全 PRAGMA、完整性/schema 查询和冻结迁移。
   main 中 DatasetStartup.prepare、StartupPreparation.prepare 及恢复runtime中replacement.prepare的确切
   协调语句单独判为非 SQL，不放行其它 main/storage SQL 调用。
+  翻译接入另按五个精确文件中的六条完整语句识别两个正则exec、两个结构账本prepare及两个文档准备接点；
+  原语句上追加/前置数据库调用、换路径、renderer/preload或新增翻译文件仍拒绝，不放行translation目录。
   不允许按 storage 目录整体放行；同名异目录、任意新增模块、main 动态 SQL、renderer/preload SQL
   保持拒绝。该文本检查证明执行点职责分类，SQL 本身的封闭性仍由实现测试和独立审核证明。
 - **依赖/范围**：E1；Sources/Research/Watch Store、Conversation、main维护编排、最小UI/IPC、备份容器与恢复测试。

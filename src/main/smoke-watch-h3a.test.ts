@@ -25,6 +25,7 @@ interface FsFailureObservation {
   code: string | null;
   syscall: string | null;
   basenames: string[];
+  recovered?: true;
 }
 
 const fsObserver = vi.hoisted(() => ({
@@ -34,13 +35,25 @@ const fsObserver = vi.hoisted(() => ({
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>();
+  const sharing = new Map<string, { temporary: unknown; failures: FsFailureObservation[] }>();
   const observed = (
     operation: FsFailureObservation['operation'],
     args: unknown[],
     call: () => unknown,
   ): unknown => {
+    const move = operation === 'renameSync' ? JSON.stringify(args.slice(0, 2)) : '';
+    if (fsObserver.enabled && operation === 'writeFileSync') {
+      for (const [key, previous] of sharing) {
+        if (previous.temporary === args[0]) sharing.delete(key);
+      }
+    }
     try {
-      return call();
+      const result = call();
+      if (fsObserver.enabled && move) {
+        for (const failure of sharing.get(move)?.failures ?? []) failure.recovered = true;
+        sharing.delete(move);
+      }
+      return result;
     } catch (error) {
       if (fsObserver.enabled) {
         const shaped =
@@ -48,14 +61,26 @@ vi.mock('node:fs', async (importOriginal) => {
             ? (error as { code?: unknown; syscall?: unknown })
             : null;
         const pathArguments = operation === 'renameSync' ? args.slice(0, 2) : args.slice(0, 1);
-        fsObserver.failures.push({
+        const failure: FsFailureObservation = {
           operation,
           code: typeof shaped?.code === 'string' ? shaped.code : null,
           syscall: typeof shaped?.syscall === 'string' ? shaped.syscall : null,
           basenames: pathArguments
             .filter((value): value is string => typeof value === 'string')
             .map((value) => (value.replaceAll('\\', '/').split('/').at(-1) ?? '').slice(0, 128)),
-        });
+        };
+        fsObserver.failures.push(failure);
+        if (
+          process.platform === 'win32' &&
+          move &&
+          (failure.code === 'EPERM' || failure.code === 'EBUSY') &&
+          failure.basenames[0] === `${failure.basenames[1]}.${process.pid}.tmp`
+        ) {
+          sharing.set(move, {
+            temporary: args[0],
+            failures: [...(sharing.get(move)?.failures ?? []), failure],
+          });
+        }
       }
       throw error;
     }
@@ -772,7 +797,10 @@ describe('H3a public product qualification', () => {
         maxCandidateMs: 15_000,
       });
       const failureDiagnostic = JSON.stringify(fsObserver.failures);
-      expect(fsObserver.failures, `安全文件系统失败诊断：${failureDiagnostic}`).toEqual([]);
+      expect(
+        fsObserver.failures.filter((failure) => !failure.recovered),
+        `安全文件系统失败诊断：${failureDiagnostic}`,
+      ).toEqual([]);
       expect(result.validationErrors, `安全文件系统失败诊断：${failureDiagnostic}`).toEqual([]);
       expect(result.report.scenarios.map((scenario) => scenario.result)).toEqual([
         'pass',
@@ -950,7 +978,10 @@ describe('H3a public product qualification', () => {
       const identityError = '三类真实产品场景必须各有一个合格结果';
 
       const failureDiagnostic = JSON.stringify(fsObserver.failures);
-      expect(fsObserver.failures, `安全文件系统失败诊断：${failureDiagnostic}`).toEqual([]);
+      expect(
+        fsObserver.failures.filter((failure) => !failure.recovered),
+        `安全文件系统失败诊断：${failureDiagnostic}`,
+      ).toEqual([]);
       expect(validateH3aReport(valid), `安全文件系统失败诊断：${failureDiagnostic}`).toEqual([]);
       expect(
         validateMutation((report) => {

@@ -28,6 +28,14 @@ const TASK_ID = 'task-00000000-0000-4000-8000-000000000001';
 const CANDIDATE_ID = 'cand-00000000-0000-4000-8000-000000000001';
 const CAPTURED_AT_MS = Date.parse('2026-08-16T08:30:00.000Z');
 const ISO_AT = '2026-08-16T08:30:00.000Z';
+it('当前编辑态和编辑选区不进入Research capture证据', () => {
+  const result = buildCaptureContent(
+    makeSnapshot({ editableText: 'EDITABLE-CANARY', editableSelection: 'EDITABLE-CANARY' }),
+    'capture-editable-boundary',
+  );
+  expect(JSON.stringify(result)).not.toContain('EDITABLE-CANARY');
+  expect(JSON.stringify(result)).toContain('第一段正文');
+});
 
 function makeCandidate(over: Partial<SourceCandidate> = {}): SourceCandidate {
   return {

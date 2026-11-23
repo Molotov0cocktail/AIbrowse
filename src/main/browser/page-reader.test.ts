@@ -6,15 +6,17 @@ import { PageReader } from './page-reader';
 
 vi.mock('../logger', () => ({ logDebug: vi.fn(), logWarn: vi.fn() }));
 vi.mock('./snapshot-script', () => ({
-  SNAPSHOT_SCRIPT_SOURCE: `({
+  SNAPSHOT_SCRIPT_SOURCE: `(()=>{window.__aibrowsePage={nextId:2,elementMap:new Map([[1,document.querySelector('input')]])};return ({
     ok: true, url: location.href, title: '', readyState: 'complete',
     viewport: { scrollX: 0, scrollY: 0, width: 1024, height: 768 },
     selection: '', visibleText: '', headings: [], links: [], buttons: [], inputs: [], tables: [],
     iframes: { total: 0, crossOrigin: 0 }, truncated: []
-  })`,
+  })})()`,
 }));
 
 class Input {
+  readonly isConnected = true;
+  ownerDocument: object | undefined;
   readonly tagName = 'INPUT';
   readonly offsetParent = {};
   readonly disabled = false;
@@ -45,16 +47,18 @@ class Input {
 
 class DocumentFixture {
   readonly input = new Input();
+  readonly dom = { querySelector: () => this.input };
   readonly mainWorld: Context;
   readonly worlds = new Map<number, Context>();
 
   constructor(readonly url: string) {
+    this.input.ownerDocument = this.dom;
     this.mainWorld = this.createWorld();
   }
 
   private createWorld(): Context {
     const globals: Record<string, unknown> = {
-      document: { querySelector: () => this.input },
+      document: this.dom,
       location: { href: this.url },
       HTMLInputElement: Input,
       HTMLTextAreaElement: class {},

@@ -1,0 +1,188 @@
+import fs from 'node:fs';
+import crypto from 'node:crypto';
+import ts from 'typescript';
+import process from 'node:process';
+
+// Generate offsets only. Installed program bytes never enter the repository.
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const sha = crypto.createHash('sha256').update(source).digest('hex');
+if (sha !== '18c1956a1037dc48ea990d9ce751ea0249dca62c1f6ec5ef57c061e07c5abe5e')
+  throw Error('固定原程序摘要不符');
+const keys = new Set([
+  'setTimeout',
+  'clearTimeout',
+  'setInterval',
+  'clearInterval',
+  'requestAnimationFrame',
+  'cancelAnimationFrame',
+  'requestIdleCallback',
+  'cancelIdleCallback',
+  'queueMicrotask',
+  'MutationObserver',
+  'ResizeObserver',
+  'IntersectionObserver',
+  'addEventListener',
+  'removeEventListener',
+  'then',
+  'catch',
+  'finally',
+]);
+const ast = ts.createSourceFile(
+  'client.js',
+  source,
+  ts.ScriptTarget.Latest,
+  true,
+  ts.ScriptKind.JS,
+);
+const plan = [];
+const handlers = new Set([
+  'onmessage',
+  'oncomplete',
+  'onload',
+  'onerror',
+  'onclick',
+  'oninput',
+  'onsuccess',
+  'onupgradeneeded',
+  'onloadend',
+  'onabort',
+  'onvoiceschanged',
+  'onreadystatechange',
+]);
+function visit(node) {
+  let scope = node.parent;
+  while (scope && !ts.isFunctionDeclaration(scope)) scope = scope.parent;
+  const owner = scope?.name?.text;
+  if (ts.isCallExpression(node)) {
+    const expression = node.expression;
+    let kind;
+    if (ts.isPropertyAccessExpression(expression)) {
+      if (expression.getText(ast) === 'xB.register') {
+        const argument = node.arguments[0];
+        plan.push([
+          node.getStart(ast),
+          node.end,
+          expression.expression.getStart(ast),
+          expression.expression.end,
+          '@group',
+          false,
+          argument.getStart(ast),
+          argument.end,
+        ]);
+      }
+      if (expression.getText(ast) === 'indexedDB.open') kind = 'databaseRequest';
+      else if (expression.name.text === 'createElement' && ['fq', 'h1', 'Bj', 'AH'].includes(owner))
+        kind = 'node';
+      else if (expression.name.text === 'getReader' && owner === 'MZ') kind = 'reader';
+      else if (expression.name.text === 'getElementById' && owner === 'cwe') {
+        plan.push([node.getStart(ast), node.end, node.getStart(ast), node.end, '@owned', false]);
+      } else if (expression.name.text === 'removeChild' && owner === 'fq') {
+        const argument = node.arguments[0];
+        plan.push([
+          node.getStart(ast),
+          node.end,
+          argument.getStart(ast),
+          argument.end,
+          '@release',
+          false,
+        ]);
+      }
+    }
+    if (kind)
+      plan.push([
+        node.getStart(ast),
+        node.end,
+        node.getStart(ast),
+        node.end,
+        '@acquire:' + kind,
+        false,
+      ]);
+  }
+  if (
+    ts.isNewExpression(node) &&
+    node.expression.getText(ast) === 'AbortController' &&
+    owner === 'MZ'
+  )
+    plan.push([
+      node.getStart(ast),
+      node.end,
+      node.getStart(ast),
+      node.end,
+      '@acquire:abort',
+      false,
+    ]);
+  if (
+    ts.isBlock(node) &&
+    ((ts.isCatchClause(node.parent) && node.parent.block === node) ||
+      (ts.isTryStatement(node.parent) && node.parent.finallyBlock === node))
+  ) {
+    plan.push([
+      node.getStart(ast),
+      node.end,
+      node.getStart(ast) + 1,
+      node.end - 1,
+      '@retirementBlock',
+      false,
+    ]);
+  }
+  if (
+    ts.isBinaryExpression(node) &&
+    node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+    ts.isPropertyAccessExpression(node.left) &&
+    handlers.has(node.left.name.text)
+  ) {
+    plan.push([
+      node.getStart(ast),
+      node.end,
+      node.left.expression.getStart(ast),
+      node.left.expression.end,
+      '@handler:' + node.left.name.text,
+      false,
+      node.right.getStart(ast),
+      node.right.end,
+    ]);
+  }
+  if (ts.isAwaitExpression(node)) {
+    plan.push([
+      node.getStart(ast),
+      node.end,
+      node.expression.getStart(ast),
+      node.expression.end,
+      '@await',
+      false,
+    ]);
+  }
+  if (ts.isPropertyAccessExpression(node) && keys.has(node.name.text)) {
+    plan.push([
+      node.getStart(ast),
+      node.end,
+      node.expression.getStart(ast),
+      node.expression.end,
+      node.name.text,
+      !!(node.flags & ts.NodeFlags.OptionalChain) &&
+        ts.isCallExpression(node.parent) &&
+        node.parent.expression === node &&
+        !node.parent.questionDotToken,
+    ]);
+  } else if (
+    ts.isElementAccessExpression(node) &&
+    ts.isStringLiteral(node.argumentExpression) &&
+    keys.has(node.argumentExpression.text)
+  ) {
+    throw Error('发现尚未资格的计算资源接点');
+  }
+  ts.forEachChild(node, visit);
+}
+visit(ast);
+plan.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+fs.writeFileSync(
+  'src/main/translation/client-lifecycle-plan.ts',
+  `// Generated by tools/translation-qualification/lifecycle-plan.mjs. Offsets bind fixed source bytes.\nexport const CLIENT_LIFECYCLE_SHA = '${sha}';\nexport const CLIENT_LIFECYCLE_PLAN: readonly (readonly [number, number, number, number, string, boolean, number?, number?])[] = ${JSON.stringify(plan)};\n`,
+);
+process.stdout.write(
+  JSON.stringify({
+    sha256: sha,
+    memberResources: plan.length,
+    keys: [...new Set(plan.map((x) => x[4]))],
+  }) + '\n',
+);

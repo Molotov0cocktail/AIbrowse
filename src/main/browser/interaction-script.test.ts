@@ -26,6 +26,8 @@ class FakeEventImpl implements FakeEvent {
 }
 
 class FakeEl {
+  isConnected = true;
+  ownerDocument?: FakeDoc;
   readonly attrs = new Map<string, string>();
   parent: FakeEl | null = null;
   textContent = '';
@@ -80,6 +82,7 @@ class FakeEl {
 
 interface FakeDoc {
   els: Map<string, FakeEl>;
+  elementMap: Map<number, FakeEl>;
   querySelector(selector: string): FakeEl | null;
 }
 
@@ -91,6 +94,7 @@ interface SandboxGlobals {
     scrollY: number;
     innerWidth: number;
     innerHeight: number;
+    __aibrowsePage?: { elementMap: Map<number, FakeEl> };
   };
   location: { href: string };
   URL: typeof URL;
@@ -120,6 +124,7 @@ function makeSandbox(): {
   const els = new Map<string, FakeEl>();
   const doc: FakeDoc = {
     els,
+    elementMap: new Map(),
     // 真实契约：data-aibrowse-el 烙印值为纯数字（el-N ↔ 属性 N）
     querySelector(selector: string): FakeEl | null {
       const match = /^\[data-aibrowse-el="(\d{1,10})"\]$/.exec(selector);
@@ -151,6 +156,7 @@ function makeSandbox(): {
       scrollY: 34,
       innerWidth: 800,
       innerHeight: 600,
+      __aibrowsePage: { elementMap: doc.elementMap },
     },
     location: { href: 'https://page.example/current' },
     URL,
@@ -186,8 +192,38 @@ function runScript(
 
 function registerEl(doc: FakeDoc, id: string, el: FakeEl): FakeEl {
   doc.els.set(id, el);
+  doc.elementMap.set(Number(id.slice(3)), el);
+  el.ownerDocument = doc;
   return el;
 }
+
+describe('私有节点身份定位', () => {
+  it('缺少私有映射时不使用页面伪造属性', () => {
+    const sandbox = makeSandbox(),
+      link = new FakeEl('A');
+    link.setAttribute('href', '/target');
+    registerEl(sandbox.doc, 'el-0', link);
+    sandbox.doc.elementMap.clear();
+    expect(
+      runScript({ action: 'click', elementId: 'el-0', allowedKind: 'nav' }, sandbox).code,
+    ).toBe('not-found');
+    expect(link.clicked).toBe(0);
+  });
+  it('已断开的旧节点不得落到同属性新节点', () => {
+    const sandbox = makeSandbox(),
+      original = new FakeEl('A'),
+      forged = new FakeEl('A');
+    original.setAttribute('href', '/old');
+    forged.setAttribute('href', '/new');
+    registerEl(sandbox.doc, 'el-0', original);
+    original.isConnected = false;
+    sandbox.doc.els.set('el-0', forged);
+    expect(
+      runScript({ action: 'click', elementId: 'el-0', allowedKind: 'nav' }, sandbox).code,
+    ).toBe('stale-element');
+    expect(forged.clicked).toBe(0);
+  });
+});
 
 // ---------- 模板编译期固定与参数字面量 ----------
 
@@ -392,7 +428,7 @@ describe('A3 click 模板（定位 + allowedKind 复核 + 原生 click）', () =
       const form = registerEl(doc, 'el-3', new FakeEl('FORM'));
       const el = new FakeEl('BUTTON');
       el.parent = form;
-      doc.els.set('el-4', el);
+      registerEl(doc, 'el-4', el);
       const result = runScript(
         { action: 'click', elementId: 'el-4', allowedKind: 'submit' },
         {
@@ -671,14 +707,14 @@ describe('A3 scroll 模板（window.scrollBy + viewport 摘要）', () => {
 // ---------- 敌手环境（页面原型篡改） ----------
 
 describe('A3 交互脚本敌手环境', () => {
-  it('document.querySelector 抛异常 → error 结构化失败（异常不外泄）', () => {
-    const { globals } = makeSandbox();
-    const doc = {
-      els: new Map<string, FakeEl>(),
-      querySelector: () => {
-        throw new Error('hostile getter');
-      },
-    };
+  it('页面选择器不可用也不影响私有映射定位', () => {
+    const { globals, doc } = makeSandbox();
+    const link = registerEl(doc, 'el-0', new FakeEl('A'));
+    link.setAttribute('href', '/target');
+    const query = vi.fn(() => {
+      throw new Error('hostile getter');
+    });
+    doc.querySelector = query;
     const result = runScript(
       { action: 'click', elementId: 'el-0', allowedKind: 'nav' },
       {
@@ -686,7 +722,9 @@ describe('A3 交互脚本敌手环境', () => {
         doc,
       },
     );
-    expect(result).toMatchObject({ ok: false, code: 'error' });
+    expect(result.ok).toBe(true);
+    expect(link.clicked).toBe(1);
+    expect(query).not.toHaveBeenCalled();
   });
 
   it('getAttribute 抛异常 → error，不抛异常', () => {

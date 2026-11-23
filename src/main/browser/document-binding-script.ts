@@ -32,7 +32,7 @@ function collectInDocument(collect: () => unknown): unknown {
   return { token: binding.token, snapshot: collect() };
 }
 
-function interactInDocument(token: string, interact: () => unknown): unknown {
+function interactInDocument(token: string, interact: () => unknown, elementId?: string): unknown {
   const binding = (
     globalThis as typeof globalThis & { __aibrowseDocumentBinding?: DocumentBinding }
   ).__aibrowseDocumentBinding;
@@ -45,14 +45,39 @@ function interactInDocument(token: string, interact: () => unknown): unknown {
       reason: '元素所属的快照已过期（页面已导航或刷新），请重新读取页面',
     };
   }
+  if (elementId) {
+    const page = (
+      globalThis as typeof globalThis & {
+        __aibrowsePage?: {
+          projectedLinks?: Map<number, { element: HTMLAnchorElement; href: string }>;
+        };
+      }
+    ).__aibrowsePage;
+    const expected = page?.projectedLinks?.get(Number(elementId.slice(3)));
+    if (
+      expected &&
+      (!expected.element.isConnected ||
+        expected.element.tagName !== 'A' ||
+        expected.element.href !== expected.href)
+    )
+      return {
+        ok: false,
+        code: 'stale-element',
+        reason: '原文链接与当前页面已不一致，请重新读取页面',
+      };
+  }
   return interact();
 }
 
 export const BOUND_SNAPSHOT_SCRIPT_SOURCE = `(${collectInDocument.toString()})(() => { return ${SNAPSHOT_SCRIPT_SOURCE} })`;
 
+export function bindSnapshotSource(source: string): string {
+  return `(${collectInDocument.toString()})(() => { return ${source} })`;
+}
+
 export function buildBoundInteractionSource(
   params: InteractionScriptParams,
   token: string,
 ): string {
-  return `(${interactInDocument.toString()})(${JSON.stringify(token)}, () => { return ${buildInteractionSource(params)}; })`;
+  return `(${interactInDocument.toString()})(${JSON.stringify(token)}, () => { return ${buildInteractionSource(params)}; }, ${JSON.stringify(params.action === 'scroll' ? undefined : params.elementId)})`;
 }

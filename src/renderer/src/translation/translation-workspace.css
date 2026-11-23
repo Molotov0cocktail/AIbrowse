@@ -1,0 +1,217 @@
+.translation-workspace {
+  display: grid;
+  gap: 16px;
+  max-width: 1000px;
+}
+
+.translation-workspace h2,
+.translation-workspace h3,
+.translation-workspace p {
+  margin-block: 0 6px;
+}
+
+.translation-workspace-tabs,
+.translation-workspace-fields,
+.translation-workspace-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.translation-workspace label {
+  display: grid;
+  gap: 6px;
+}
+
+.translation-workspace button,
+.translation-workspace select,
+.translation-workspace input[type='text'],
+.translation-workspace textarea {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  padding: 7px 10px;
+}
+
+.translation-workspace button[aria-pressed='true'],
+.translation-workspace-actions button:first-child {
+  background: var(--accent);
+  font-weight: 600;
+}
+
+.translation-workspace textarea {
+  box-sizing: border-box;
+  width: 100%;
+  resize: vertical;
+}
+
+.translation-workspace details > label {
+  margin-top: 9px;
+}
+
+.translation-workspace-note {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+
+.translation-workspace-output {
+  display: grid;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+}
+
+.translation-workspace-output ul {
+  padding-inline-start: 22px;
+}
+
+.translation-workspace-output li {
+  margin-block: 4px;
+}
+
+.translation-workspace-output li button {
+  margin-inline-start: 8px;
+}
+
+.translation-workspace-output > button {
+  justify-self: start;
+}
+
+.translation-workspace-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.translation-workspace-pair p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .translation-workspace-pair {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}
+.translation-playback {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-height: 3.6rem;
+  padding: 0.4rem 1rem;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.translation-playback-lines {
+  flex: 1;
+  max-height: 6rem;
+  overflow: auto;
+  text-align: center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.translation-playback-lines p {
+  margin: 0.2rem 0;
+}
+.translation-region {
+  box-sizing: border-box;
+  height: 100%;
+  padding: 1rem;
+  overflow: auto;
+}
+
+.translation-region-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.translation-region-frame {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.translation-region-frame img,
+.translation-region-crop {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.translation-region-frame img {
+  pointer-events: none;
+}
+
+.translation-region-highlight {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid white;
+  outline: 1px solid #111;
+  background-color: #4b82ce3b;
+  pointer-events: none;
+}
+
+.translation-crop-preview {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+.translation-ocr-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid #fff;
+  outline: 1px solid #174c91;
+  background: #174c9133;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+  font-size: 0.75rem;
+  pointer-events: none;
+}
+
+.translation-region-actions {
+  margin: 0.8rem 0;
+}
+
+.translation-region-actions button {
+  margin-inline-start: 0.75rem;
+}
+
+.translation-region-actions code {
+  overflow-wrap: anywhere;
+}
+
+.translation-ocr-results p {
+  margin: 0.25rem 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.translation-pdf-workspace {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.translation-pdf-pages details {
+  margin-block: 0.75rem;
+}
+
+.translation-pdf-pages td {
+  padding: 0.375rem;
+  border: 1px solid currentColor;
+}
+
+.translation-pdf-target {
+  display: block;
+}

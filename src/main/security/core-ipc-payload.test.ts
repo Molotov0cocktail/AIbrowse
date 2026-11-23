@@ -2,8 +2,128 @@ import { expect, it } from 'vitest';
 import { IPC } from '../../shared/types/ipc';
 import { validateCoreIpcPayload } from './core-ipc-payload';
 
+it('PDF 识别和保存绑定同一份已选文件，拒绝替换字节、扫描框与输出路径', () => {
+  const id = '10000000-0000-4000-8000-000000000000';
+  const documentId = '20000000-0000-4000-8000-000000000000';
+  const bytes = new ArrayBuffer(12);
+  const recognize = { id, documentId, page: 1, region: 0 };
+  const rows = [{ id: '1-ocr-0-0', target: '保留17。' }];
+  const save = { id, documentId, rows, format: 'bilingual' };
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceRead, { id, bytes })).toBe(true);
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceRecognize, recognize)).toBe(true);
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceExport, save)).toBe(true);
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceRelease, { id: documentId })).toBe(true);
+  for (const extra of [{ bytes }, { boxes: [] }, { path: 'fixture.pdf' }]) {
+    expect(validateCoreIpcPayload(IPC.PdfWorkspaceRecognize, { ...recognize, ...extra })).toBe(
+      false,
+    );
+    expect(validateCoreIpcPayload(IPC.PdfWorkspaceExport, { ...save, ...extra })).toBe(false);
+  }
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceRecognize, { ...recognize, page: 0 })).toBe(false);
+  expect(validateCoreIpcPayload(IPC.PdfWorkspaceExport, { ...save, documentId: '' })).toBe(false);
+  expect(
+    validateCoreIpcPayload(IPC.PdfWorkspaceExport, { ...save, rows: [...rows, ...rows] }),
+  ).toBe(false);
+});
+
+it('字幕同步只接受任务和活动标签身份，拒绝选择器、媒体地址及字幕正文', () => {
+  const id = '10000000-0000-4000-8000-000000000000';
+  const tabId = '20000000-0000-4000-8000-000000000000';
+  expect(validateCoreIpcPayload(IPC.SubtitleClockStart, { id, tabId })).toBe(true);
+  expect(validateCoreIpcPayload(IPC.WebAudioImport, { id, tabId })).toBe(true);
+  expect(validateCoreIpcPayload(IPC.WebAudioImportCancel, { id })).toBe(true);
+  expect(validateCoreIpcPayload(IPC.SubtitleClockStart, { id, tabId: 'wrong-id' })).toBe(false);
+  for (const extra of [
+    { selector: 'video' },
+    { url: 'https://test.invalid' },
+    { text: 'subtitle' },
+  ]) {
+    expect(validateCoreIpcPayload(IPC.SubtitleClockStart, { id, tabId, ...extra })).toBe(false);
+    expect(validateCoreIpcPayload(IPC.SubtitleClockRead, { id, ...extra })).toBe(false);
+    expect(validateCoreIpcPayload(IPC.SubtitleClockCancel, { id, ...extra })).toBe(false);
+    expect(validateCoreIpcPayload(IPC.WebAudioImport, { id, tabId, ...extra })).toBe(false);
+    expect(validateCoreIpcPayload(IPC.WebAudioImportCancel, { id, ...extra })).toBe(false);
+  }
+});
+
+it('图像发送仅接受裁片身份、显示目标和语言，拒绝外传额外字节', () => {
+  const id = '10000000-0000-4000-8000-000000000000';
+  const selectionId = '20000000-0000-4000-8000-000000000000';
+  const request = {
+    id,
+    selectionId,
+    expectedTarget: 'https://fixture.invalid',
+    expectedModel: 'vision',
+    targetLanguage: 'zh-CN',
+  };
+  expect(validateCoreIpcPayload(IPC.TranslationRegionTranslate, request)).toBe(true);
+  for (const extra of [
+    { image: 'whole screenshot' },
+    { path: 'z' },
+    { headers: [] },
+    { rectangle: {} },
+  ])
+    expect(validateCoreIpcPayload(IPC.TranslationRegionTranslate, { ...request, ...extra })).toBe(
+      false,
+    );
+  expect(
+    validateCoreIpcPayload(IPC.TranslationRegionTranslate, { ...request, targetLanguage: 'auto' }),
+  ).toBe(false);
+});
+
+it('翻译任务仅携显示目标供复验，拒绝凭据、路由、路径或任意命令', () => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  const request = {
+    id,
+    kind: 'subtitle',
+    format: 'translated',
+    sourceLanguage: 'en',
+    targetLanguage: 'zh-CN',
+    expectedTarget: 'https://example.test/v1',
+    text: 'fixture',
+  };
+  expect(validateCoreIpcPayload(IPC.TranslationWorkspaceRun, request)).toBe(true);
+  for (const extra of [
+    { apiKey: 'fixture' },
+    { baseUrl: 'https://example.test' },
+    { path: 'fixture.srt' },
+    { command: 'fixture' },
+  ]) {
+    expect(validateCoreIpcPayload(IPC.TranslationWorkspaceRun, { ...request, ...extra })).toBe(
+      false,
+    );
+    expect(validateCoreIpcPayload(IPC.TranslationWorkspaceSave, { id, ...extra })).toBe(false);
+  }
+  expect(validateCoreIpcPayload(IPC.TranslationWorkspaceSave, { id })).toBe(true);
+});
+
+it('翻译侧栏仅闭合UUID/有限矩形，无路径或通用命令', () => {
+  const token = '11111111-1111-4111-8111-111111111111';
+  expect(validateCoreIpcPayload(IPC.TranslationPanelState, undefined)).toBe(true);
+  expect(validateCoreIpcPayload(IPC.TranslationPanelState, {})).toBe(false);
+  expect(validateCoreIpcPayload(IPC.TranslationPanelClose, { token })).toBe(true);
+  expect(validateCoreIpcPayload(IPC.TranslationPanelClose, { token, url: 'x' })).toBe(false);
+  const bounds = { x: 0, y: 0, width: 300, height: 400 };
+  expect(validateCoreIpcPayload(IPC.TranslationPanelBounds, { token, bounds })).toBe(true);
+  for (const input of [
+    { token: 'old', bounds },
+    { token, bounds: { ...bounds, width: Infinity } },
+    { token, bounds: { ...bounds, x: -1 } },
+    { token, bounds: { ...bounds, height: 0.5 } },
+    { token, bounds: { ...bounds, path: 'x' } },
+    {
+      token,
+      bounds,
+      get url() {
+        throw Error();
+      },
+    },
+  ])
+    expect(validateCoreIpcPayload(IPC.TranslationPanelBounds, input)).toBe(false);
+});
+
 it('指定脚本 UI 只接受编译期标识和闭合启用状态，不接受源码路径或私有能力', () => {
-  for (const channel of [IPC.QualifiedScriptsList, IPC.QualifiedScriptsMenu]) {
+  for (const channel of [IPC.QualifiedScriptsList, IPC.QualifiedScriptsMenu, IPC.TranslationOpen]) {
     expect(validateCoreIpcPayload(channel, undefined)).toBe(true);
     expect(validateCoreIpcPayload(channel, {})).toBe(false);
   }

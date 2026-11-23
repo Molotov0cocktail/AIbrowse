@@ -439,14 +439,17 @@ export interface AibrowseBridge {
 - **闭合转义（确定性，测试覆盖）**：块体内容中出现的 `</` 一律替换为 `<\/`
   （敌意文本中的 `</UNTRUSTED_WEB_CONTENT>` 无法闭合块结构）；属性值（url/title）
   转义 `& < > "`。section 名称为程序常量，非外部输入。
-- 序列化顺序固定：selection 模式 → 仅 `<selection>`；snapshot 模式 →
-  text → headings → tables → links → buttons → inputs（§7.5 预算内）。
+- inputs、editableText和editableSelection节额外使用程序常量`kind="current-ui" source_trust="unverified"`及固定中文含义，说明值可能含译文或
+  站点脚本改写，不作为页面原文Evidence；这是既有“当前控件值”语义的明确化，不减少共读字段，也不放宽
+  密码过滤、正文预算或Research/Watch数据边界。字段正文仍按同一UNTRUSTED闭合转义处理。
+- 序列化顺序固定：selection 模式 → 仅原文`<selection>`或独占的current-ui `editableSelection`节；snapshot 模式 →
+  text → editableText → headings → tables → links → buttons → inputs（UI正文与text共享原12000字符预算，§7.5总预算不增）。
 - 空内容章节省略（无 `[]` 噪音）；全部为空 → 块仍闭合（结构确定性）。
 
 ### 7.2 模式推导（deriveContextMode，确定性优先级）
 
 1. `snapshot === null`（L3）→ `none`（warnings：页面不可用，本轮无网页上下文）；
-2. `snapshot.selection` trim 后非空 → `selection`（**优先级最高**；本模式**不发送页面正文**，
+2. `snapshot.editableSelection`或`snapshot.selection` trim 后非空 → `selection`（前者优先且不保存来源摘录；**优先级最高**；本模式**不发送页面正文**，
    只送选中文本 + 页面身份——决议 Q9）；
 3. snapshot 非薄（§7.4）→ `snapshot`；
 4. 薄快照 → `snapshot`（仍发送，内容少且廉价）+ thin=true + 提示「页面可读内容稀薄，
@@ -475,7 +478,7 @@ export const SYSTEM_PROMPT: string = `你是 AIbrowse 的网页共读助手，�
 
 ### 7.4 薄快照判定（isThinSnapshot，确定性）
 
-- 正文合计字符（visibleText + headings 文本 + tables 单元格文本 + links/buttons/inputs 文本，
+- 正文合计字符（visibleText + editableText + headings 文本 + tables 单元格文本 + links/buttons/inputs 文本，
   均 trim 后）< `THIN_SNAPSHOT_THRESHOLD = 300` → thin。
 - 用途：面板提示（§6.3）+ meta.thin + ContextSource.thin；不改变发送行为（§7.2 规则 4）。
 

@@ -398,7 +398,7 @@ export function validateToolArgs(
   `.toString()` 序列化）；**模板编译期固定**，运行时仅注入参数 JSON 字面量——
   无拼接任意代码路径（红线：不允许 AI 直接构造任意 DOM JavaScript）。
 - 三个动作模板：
-  - `click`：定位 `[data-aibrowse-el="<n>"]`（烙印值为纯数字，id `el-N` 取数字部分）→
+  - `click`：从 isolated world 1001 私有 `elementMap` 定位 `el-N` 对应真实 Node（不信 DOM 烙印）→
     不可见/禁用 → 拒绝 → **按 allowedKind 复核 DOM 实时属性**——nav：A 标签且实时
     href 解析为 http/https；expand：[aria-expanded]（属性存在选择器）；toggle：
     INPUT[type=checkbox|radio]；submit：提交类判定（BUTTON type=submit 或 form 内
@@ -419,7 +419,7 @@ export function validateToolArgs(
 
 ### 5.2 elementId 生命周期（Third_stage.md §3.3 定稿；A3 实施校准决议 #31）
 
-1. elementId 由快照采集时分配（data-aibrowse-el 烙印 + 每次快照重建的有界 Map，
+1. elementId 由快照采集时分配（每次快照重建的有界私有 Map，DOM 属性仅诊断、不是身份源，
    第一阶段契约）——**仅在该快照生命周期内有效**；
 2. click/fill 的参数 elementId 必须来自 Agent 历史中最近一次 read/find 结果
    （历史消息内的 id）——校验器检查格式（`el-N`），语义上无法强制「来自哪次快照」，

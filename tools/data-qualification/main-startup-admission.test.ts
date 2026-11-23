@@ -136,6 +136,7 @@ it('恢复入口要求已就绪guardian、零业务图和前次data进程实际�
 
 it('实际装配到首个 Store 构造边界时数据准入仍关闭', async () => {
   const observed: boolean[] = [];
+  const translationConstructed = vi.fn();
   const context = vm.createContext({
     mainRootAdmission: { isOpen: () => true },
     createMainWindow: () => ({
@@ -153,6 +154,18 @@ it('实际装配到首个 Store 构造边界时数据准入仍关闭', async () 
     __dirname: 'synthetic-main',
     userScriptService: null,
     BrowserControllerImpl: class {},
+    SubtitlePlaybackClock: class {},
+    WebAudioImport: class {},
+    subtitlePlaybackClock: null,
+    webAudioImport: null,
+    TranslationRegionCapture: class {},
+    translationRegionCapture: null,
+    TranslationWorkspaceService: class {
+      constructor(options: unknown) {
+        translationConstructed(options);
+      }
+    },
+    translationWorkspace: null,
     AppSessionManager: class {
       getSession() {
         return {};
@@ -198,6 +211,13 @@ it('实际装配到首个 Store 构造边界时数据准入仍关闭', async () 
   expect(context.createUserScriptFeature).toHaveBeenCalledOnce();
   expect(context.createIdmFeature).toHaveBeenCalledOnce();
   expect(context.createQualifiedScriptFeature).toHaveBeenCalledOnce();
+  expect(translationConstructed).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      resolveModel: expect.any(Function),
+      saveSubtitle: expect.any(Function),
+    }),
+  );
+  expect(context.translationWorkspace).toBeInstanceOf(context.TranslationWorkspaceService);
   expect(observed).toEqual([false]);
 });
 

@@ -53,6 +53,8 @@ it('设置页提供常规托盘入口及其余分类并将数据故障标在常�
     onOpenDiagnostics: vi.fn(),
     onOpenPageDebug: vi.fn(),
     onWatchCurrentPage: vi.fn(),
+    playbackTab: null,
+    onSyncSubtitle: vi.fn(),
   });
   const body = text(tree);
   for (const label of ['常规', '外观', 'AI 配置', '本地数据', '高级'])
@@ -92,6 +94,8 @@ it('浏览库故障也标在本地数据分类入口', () => {
     onOpenDiagnostics: vi.fn(),
     onOpenPageDebug: vi.fn(),
     onWatchCurrentPage: vi.fn(),
+    playbackTab: null,
+    onSyncSubtitle: vi.fn(),
   });
 
   expect(text(tree)).toContain('!');

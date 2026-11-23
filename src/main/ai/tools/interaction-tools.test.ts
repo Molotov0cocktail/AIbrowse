@@ -103,6 +103,14 @@ describe('A3 交互工具定义（find/scroll/click/fill）', () => {
 });
 
 describe('findMatches（确定性匹配纯函数）', () => {
+  it('当前编辑态和编辑选区不生成原文匹配', () => {
+    const edited = {
+      ...makeSnapshot(),
+      editableText: 'EDITABLE-CANARY',
+      editableSelection: 'EDITABLE-CANARY',
+    };
+    expect(findMatches(edited, 'EDITABLE-CANARY')).toEqual([]);
+  });
   const snap = makeSnapshot();
 
   it('多章节命中：visibleText/headings/links/buttons/inputs 固定顺序 + 元素 id 与章节位置', () => {

@@ -109,6 +109,62 @@ export interface TraySettings {
 
 // Minimal-privilege bridge exposed by the preload script to the renderer (React UI only).
 export interface AibrowseBridge {
+  translationWorkspace: {
+    run(
+      input: import('./translation-workspace').TranslationWorkspaceRequest,
+    ): Promise<import('./translation-workspace').TranslationWorkspaceReply>;
+    cancel(id: string): Promise<boolean>;
+    save(id: string): Promise<import('./translation-workspace').TranslationWorkspaceSaveReply>;
+  };
+  subtitleClock: {
+    start(
+      input: import('./translation-workspace').WorkspaceTabRequest,
+    ): Promise<import('./translation-workspace').SubtitleClockReply>;
+    read(id: string): Promise<import('./translation-workspace').SubtitleClockReply>;
+    cancel(id: string): Promise<boolean>;
+  };
+  webAudioImport: {
+    read(
+      input: import('./translation-workspace').WorkspaceTabRequest,
+    ): Promise<import('./translation-workspace').WebAudioImportReply>;
+    cancel(id: string): Promise<boolean>;
+  };
+  pdfWorkspace: {
+    read(
+      input: import('./translation-workspace').PdfWorkspaceRequest,
+    ): Promise<import('../translation-pdf-layout').PdfReadResult>;
+    recognize(
+      input: import('./translation-workspace').PdfWorkspaceRecognizeRequest,
+    ): Promise<import('../translation-pdf-layout').PdfRecognitionReply>;
+    export(
+      input: import('./translation-workspace').PdfWorkspaceExportRequest,
+    ): Promise<import('../translation-pdf-layout').PdfSaveReply>;
+    release(id: string): Promise<boolean>;
+    cancel(id: string): Promise<boolean>;
+  };
+  translationRegion: {
+    start(
+      input: import('./translation-workspace').WorkspaceTabRequest,
+    ): Promise<import('./translation-region').RegionImageReply>;
+    startComic(
+      input: import('./translation-workspace').WorkspaceTabRequest,
+    ): Promise<import('./translation-region').RegionImageReply>;
+    crop(
+      input: import('./translation-region').RegionCropRequest,
+    ): Promise<import('./translation-region').RegionCropReply>;
+    translate(
+      input: import('./translation-region').RegionTranslateRequest,
+    ): Promise<import('./translation-region').RegionTranslateReply>;
+    recognize(
+      input: import('./translation-region').RegionSelectionReference,
+    ): Promise<import('./translation-region').RegionOcrReply>;
+    translateText(
+      input: import('./translation-region').RegionTranslateRequest,
+    ): Promise<import('./translation-region').RegionTranslateReply>;
+    discard(id: string): Promise<boolean>;
+    valid(id: string): Promise<boolean>;
+    cancel(id: string): Promise<boolean>;
+  };
   qualifiedScripts: {
     list(): Promise<QualifiedScriptStatus[]>;
     install(id: QualifiedScriptId): Promise<QualifiedScriptResult>;

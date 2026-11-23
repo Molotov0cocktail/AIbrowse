@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AiPanel } from './ai/AiPanel';
 import { ConfirmDialog } from './ai/ConfirmDialog';
 import { SourcesPanel } from './ai/sources/SourcesPanel';
@@ -28,6 +28,10 @@ import { useBrowserLibraryStatus } from './browser-library/useBrowserLibraryStat
 import type { BrowserBookmark } from '../../shared/types/browser-library';
 import { StartPage } from './start/StartPage';
 import { isStartPageTab } from './start/start-page-state';
+import { SubtitlePlayback, type PlaybackSubtitles } from './translation/SubtitlePlayback';
+import { RegionPicker, type RegionPreview } from './translation/RegionPicker';
+import { enqueueComicPage, saveComicRendition, type ComicQueue } from './translation/comic-queue';
+import { isQualifiedComicPage } from '../../shared/translation-comic-site';
 import './browser-library/bookmark-groups.css';
 
 // 浏览器 chrome（T3）+ AI 侧栏停靠（S4，design §11.1）+ Agent 确认对话框（A6 §11.2，
@@ -52,7 +56,7 @@ export default function App() {
   );
   const [debugOpen, setDebugOpen] = useState(false);
   const [viewMode, setViewMode] = useState<
-    'browser' | 'research-result' | 'watch' | 'settings' | 'library'
+    'browser' | 'research-result' | 'watch' | 'settings' | 'library' | 'region'
   >(__WATCH_QUALIFICATION__ ? 'watch' : 'browser');
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('general');
   const [libraryMode, setLibraryMode] = useState<BrowserLibraryMode>('history');
@@ -68,6 +72,12 @@ export default function App() {
   );
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const [canvasError, setCanvasError] = useState<string | null>(null);
+  const [subtitlePlayback, setSubtitlePlayback] = useState<PlaybackSubtitles | null>(null);
+  const [regionPreview, setRegionPreview] = useState<
+    (RegionPreview & { tabId: string; url: string }) | null
+  >(null);
+  const pendingRegion = useRef<{ id: string; tabId: string; url: string } | null>(null);
+  const [comicQueue, setComicQueue] = useState<ComicQueue | null>(null);
   const viewModeRef = useRef(viewMode);
   const agent = useAgent();
   const research = useResearch();
@@ -127,6 +137,69 @@ export default function App() {
       ? null
       : (tabsState.tabs.find((t) => t.id === tabsState.activeTabId) ?? null);
   const showStartPage = viewMode === 'browser' && isStartPageTab(activeTab, tabsState);
+  const regionMatches =
+    viewMode === 'region' &&
+    regionPreview !== null &&
+    regionPreview.tabId === activeTab?.id &&
+    regionPreview.url === activeTab.url;
+  const stopRegion = useCallback((expired: boolean) => {
+    setRegionPreview(null);
+    setViewMode('browser');
+    if (expired) setLibraryNotice('圈选已失效，请在当前网页重新圈选。');
+  }, []);
+
+  useEffect(() => {
+    if (viewMode === 'region' && !regionMatches) stopRegion(true);
+    if (viewMode !== 'region' && regionPreview) setRegionPreview(null);
+    const pending = pendingRegion.current;
+    if (
+      pending &&
+      (viewMode !== 'browser' || pending.tabId !== activeTab?.id || pending.url !== activeTab.url)
+    ) {
+      pendingRegion.current = null;
+      void window.aibrowse.translationRegion.cancel(pending.id).catch(() => undefined);
+    }
+  }, [viewMode, regionMatches, regionPreview, activeTab?.id, activeTab?.url, stopRegion]);
+
+  const regionId = regionPreview?.id;
+  useEffect(() => {
+    if (
+      comicQueue &&
+      (comicQueue.tabId !== activeTab?.id ||
+        comicQueue.url !== activeTab.url ||
+        activeTab.state === 'loading')
+    )
+      setComicQueue(null);
+  }, [comicQueue, activeTab?.id, activeTab?.url, activeTab?.state]);
+  useEffect(() => {
+    if (!regionId) return;
+    return () => {
+      void window.aibrowse.translationRegion.cancel(regionId).catch(() => undefined);
+    };
+  }, [regionId]);
+  const playbackMatches =
+    viewMode === 'browser' &&
+    !showStartPage &&
+    subtitlePlayback !== null &&
+    subtitlePlayback.tabId === activeTab?.id &&
+    subtitlePlayback.url === activeTab.url;
+
+  useEffect(() => {
+    if (subtitlePlayback && !playbackMatches) setSubtitlePlayback(null);
+  }, [playbackMatches, subtitlePlayback]);
+
+  const subtitleClockId = subtitlePlayback?.id;
+  useEffect(() => {
+    if (!subtitleClockId) return;
+    return () => {
+      void window.aibrowse.subtitleClock.cancel(subtitleClockId).catch(() => undefined);
+    };
+  }, [subtitleClockId]);
+
+  const stopSubtitlePlayback = useCallback((expired: boolean) => {
+    setSubtitlePlayback(null);
+    if (expired) setLibraryNotice('播放器已变化或不可用，字幕同步已停止。');
+  }, []);
 
   useEffect(() => {
     window.aibrowse.ui.setBrowserContentVisible(viewMode === 'browser' && !showStartPage);
@@ -151,6 +224,54 @@ export default function App() {
     setViewMode('browser');
     setSelectedCandidateId(null);
     setCanvasError(null);
+  };
+
+  const openRegion = async (comic = false) => {
+    if (
+      pendingRegion.current ||
+      viewMode !== 'browser' ||
+      !activeTab ||
+      !isSafeMarkdownUrl(activeTab.url)
+    )
+      return;
+    const attempt = { id: crypto.randomUUID(), tabId: activeTab.id, url: activeTab.url };
+    pendingRegion.current = attempt;
+    try {
+      const input = { id: attempt.id, tabId: attempt.tabId };
+      const region = window.aibrowse.translationRegion;
+      const reply = comic ? await region.startComic(input) : await region.start(input);
+      if (pendingRegion.current !== attempt) return;
+      if (!reply.ok) {
+        const messages = {
+          'too-large': comic
+            ? '漫画图像超出尺寸预算。'
+            : '网页画面超出圈选尺寸，请缩小窗口后重试。',
+          'image-loading': '漫画页正在加载。滚动到该页并等图片出现后再试。',
+          'image-broken': '当前漫画图片无法读取。请检查网页中的图片是否加载成功。',
+          'image-missing': '没有找到当前视口内的漫画页，请先滚动到漫画图片。',
+        };
+        setLibraryNotice(
+          reply.code in messages
+            ? messages[reply.code as keyof typeof messages]
+            : comic
+              ? '暂时无法读取当前漫画页。'
+              : '暂时无法圈选当前网页。',
+        );
+        return;
+      }
+      const { comicPage, comicDocument } = reply.image;
+      if (comicPage && comicDocument) {
+        const identity = { tabId: attempt.tabId, url: attempt.url, document: comicDocument };
+        setComicQueue((previous) => enqueueComicPage(previous, identity, comicPage));
+      }
+      setRegionPreview({ ...attempt, image: reply.image });
+      setSidePanel(null);
+      setViewMode('region');
+    } catch {
+      if (pendingRegion.current === attempt) setLibraryNotice('暂时无法圈选当前网页。');
+    } finally {
+      if (pendingRegion.current === attempt) pendingRegion.current = null;
+    }
   };
 
   const openTabGroupEditor = (tabId: string): void => {
@@ -404,6 +525,17 @@ export default function App() {
           onOpenBookmarks={() => openLibrary('bookmarks')}
           onOpenSettings={() => openSettings('general')}
           onOpenTools={() => openSettings('extensions')}
+          onOpenTranslation={() => openSettings('translation')}
+          onOpenRegion={
+            viewMode === 'browser' && activeTab && isSafeMarkdownUrl(activeTab.url)
+              ? () => void openRegion()
+              : undefined
+          }
+          onOpenComic={
+            viewMode === 'browser' && activeTab && isQualifiedComicPage(activeTab.url)
+              ? () => void openRegion(true)
+              : undefined
+          }
           onToggleBookmark={toggleCurrentBookmark}
           bookmarked={currentBookmark !== null}
           addressBarRef={addressBarRef}
@@ -443,6 +575,25 @@ export default function App() {
               browser 模式 → 空容器（WebContentsView 覆盖） */}
           {viewMode === 'research-result' && research.state.resultView !== null ? (
             renderResultCanvas(research.state.resultView)
+          ) : regionMatches ? (
+            <RegionPicker
+              key={regionPreview.id}
+              preview={regionPreview}
+              onClose={stopRegion}
+              comicEntries={
+                comicQueue?.document === regionPreview.image.comicDocument
+                  ? comicQueue?.entries
+                  : undefined
+              }
+              onComicReady={(page, rendition) => {
+                if (!comicQueue || comicQueue.document !== regionPreview.image.comicDocument)
+                  return false;
+                const updated = saveComicRendition(comicQueue, page, rendition);
+                if (!updated) return false;
+                setComicQueue((current) => (current === comicQueue ? updated : current));
+                return true;
+              }}
+            />
           ) : viewMode === 'watch' ? (
             <WatchWorkspace
               key={watchTargetUrl ?? 'watch-home'}
@@ -459,6 +610,11 @@ export default function App() {
               appearance={appearance}
               localData={localData}
               browserDataIssue={browserDataIssue}
+              playbackTab={activeTab && isSafeMarkdownUrl(activeTab.url) ? activeTab : null}
+              onSyncSubtitle={(playback) => {
+                setSubtitlePlayback(playback);
+                returnToBrowser();
+              }}
               onOpenDiagnostics={() => {
                 setViewMode('browser');
                 setSidePanel('diagnostics');
@@ -551,6 +707,13 @@ export default function App() {
         )}
         {sidePanel === 'diagnostics' && <DiagnosticPanel onClose={() => setSidePanel(null)} />}
       </div>
+      {playbackMatches && (
+        <SubtitlePlayback
+          key={subtitlePlayback.id}
+          playback={subtitlePlayback}
+          onStop={stopSubtitlePlayback}
+        />
+      )}
       {/* L2 确认对话框（App 级全局，独立于面板挂载——切换/折叠面板不遮断确认）：
           deny 默认高亮/焦点；pending 作废自动关闭 */}
       <ConfirmDialog pending={pendingConfirm} onDecide={agent.confirmTool} />

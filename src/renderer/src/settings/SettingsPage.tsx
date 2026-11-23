@@ -9,8 +9,11 @@ import { TraySettingsControl } from './TraySettingsControl';
 import { UserScriptsPanel } from './UserScriptsPanel';
 import { IdmPanel } from './IdmPanel';
 import { QualifiedScriptsPanel } from './QualifiedScriptsPanel';
+import { TranslationWorkspace } from '../translation/TranslationWorkspace';
+import type { PlaybackSubtitles } from '../translation/SubtitlePlayback';
 
-export type SettingsSection = 'general' | 'appearance' | 'extensions' | 'ai' | 'data' | 'advanced';
+export type SettingsSection =
+  'general' | 'appearance' | 'extensions' | 'translation' | 'ai' | 'data' | 'advanced';
 
 interface SettingsPageProps {
   section: SettingsSection;
@@ -22,12 +25,15 @@ interface SettingsPageProps {
   onOpenDiagnostics: () => void;
   onOpenPageDebug: () => void;
   onWatchCurrentPage: () => void;
+  playbackTab: { id: string; url: string } | null;
+  onSyncSubtitle(playback: PlaybackSubtitles): void;
 }
 
 const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
   { id: 'general', label: '常规' },
   { id: 'appearance', label: '外观' },
   { id: 'extensions', label: '下载与脚本' },
+  { id: 'translation', label: '翻译工具' },
   { id: 'ai', label: 'AI 配置' },
   { id: 'data', label: '本地数据' },
   { id: 'advanced', label: '高级' },
@@ -43,6 +49,8 @@ export function SettingsPage({
   onOpenDiagnostics,
   onOpenPageDebug,
   onWatchCurrentPage,
+  playbackTab,
+  onSyncSubtitle,
 }: SettingsPageProps) {
   return (
     <div className="settings-page">
@@ -71,6 +79,13 @@ export function SettingsPage({
           ))}
         </nav>
         <div className="settings-content">
+          {section === 'translation' && (
+            <TranslationWorkspace
+              onOpenAiSettings={() => onSectionChange('ai')}
+              playbackTab={playbackTab}
+              onSyncSubtitle={onSyncSubtitle}
+            />
+          )}
           {section === 'extensions' && (
             <>
               <IdmPanel />

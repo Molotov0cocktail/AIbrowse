@@ -621,7 +621,8 @@ export class ConversationServiceImpl implements ConversationService {
     if (this.unavailable) throw new Error('会话维护中，预览暂不可用');
     const thin = snapshot !== null && isThinSnapshot(snapshot);
     const mode = deriveContextMode(snapshot, thin);
-    const selectionTrimmed = (snapshot?.selection ?? '').trim();
+    const selectionTrimmed =
+      (snapshot?.editableSelection ?? '').trim() || (snapshot?.selection ?? '').trim();
     return {
       tabId: activeTab?.id ?? null,
       url: snapshot?.url ?? null,

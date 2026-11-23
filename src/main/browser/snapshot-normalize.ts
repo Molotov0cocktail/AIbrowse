@@ -175,6 +175,14 @@ export function normalizeSnapshot(raw: unknown, fallback: SnapshotFallback): Pag
     reportLoss,
   );
   const visibleText = visibleTextValue !== '' ? visibleTextValue : undefined;
+  const editableText =
+    rawObj['editableText'] === undefined
+      ? ''
+      : textField(rawObj['editableText'], NORMALIZE_LIMITS.visibleText, reportLoss);
+  const editableSelection =
+    rawObj['editableSelection'] === undefined
+      ? ''
+      : textField(rawObj['editableSelection'], NORMALIZE_LIMITS.selection, reportLoss);
 
   // ---------- iframe 统计（L1 判定依据，警告最先产出保持顺序稳定） ----------
 
@@ -201,8 +209,15 @@ export function normalizeSnapshot(raw: unknown, fallback: SnapshotFallback): Pag
     }
   }
 
+  const sourceInteractionOmitted = rawObj['sourceInteractionOmitted'] === true;
+  if (sourceInteractionOmitted) {
+    addWarning('部分原文交互元素无法对应当前页面，已省略交互入口');
+    reportLoss();
+  }
   const degraded: SnapshotDegradation =
-    readyState === 'complete' && iframes.total === 0 ? 'none' : 'partial';
+    readyState === 'complete' && iframes.total === 0 && !sourceInteractionOmitted
+      ? 'none'
+      : 'partial';
 
   const snapshot: PageSnapshot = {
     url,
@@ -220,8 +235,10 @@ export function normalizeSnapshot(raw: unknown, fallback: SnapshotFallback): Pag
     },
   };
   if (viewport !== undefined) snapshot.viewport = viewport;
-  if (selection !== undefined) snapshot.selection = selection;
+  if (selection !== undefined && editableSelection === '') snapshot.selection = selection;
   if (visibleText !== undefined) snapshot.visibleText = visibleText;
+  if (editableText !== '') snapshot.editableText = editableText;
+  if (editableSelection !== '') snapshot.editableSelection = editableSelection;
   if (inputs !== undefined) snapshot.inputs = inputs;
   if (tables !== undefined) snapshot.tables = tables;
   return snapshot;

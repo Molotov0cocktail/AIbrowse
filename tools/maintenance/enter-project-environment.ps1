@@ -18,6 +18,20 @@ if ($MyInvocation.InvocationName -ne '.') {
     if ((& node --version) -cne ('v' + $nodeVersion)) {
         throw "需要项目固定 Node $nodeVersion；请先在 .local-dev 安装经官方摘要核验的 Windows x64 运行时"
     }
+    # Keep the existing deterministic guardian compiler independent of host app updates.
+    $powerShellDirectory = Join-Path $localRoot 'powershell-7.6.5'
+    if (Test-Path -LiteralPath (Join-Path $powerShellDirectory 'pwsh.exe')) {
+        $compilerInputs = @{
+            'Microsoft.CodeAnalysis.dll' = 'A11461236D71889C0D7E440E9B08CB2E381F59A16A845648C3809855B6305DCD'
+            'Microsoft.CodeAnalysis.CSharp.dll' = 'A1CBB3E005E5F91CBED130EF7EEAA79204E6BB10E05C54CE4C384A81A7646627'
+        }
+        foreach ($entry in $compilerInputs.GetEnumerator()) {
+            if ((Get-FileHash -LiteralPath (Join-Path $powerShellDirectory $entry.Key) -Algorithm SHA256).Hash -cne $entry.Value) {
+                throw '项目 PowerShell 编译器身份不符'
+            }
+        }
+        $env:PATH = $powerShellDirectory + [IO.Path]::PathSeparator + $env:PATH
+    }
     $directories = @(
         $localRoot
         (Join-Path $localRoot 'cache')

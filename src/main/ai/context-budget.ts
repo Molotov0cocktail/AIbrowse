@@ -70,7 +70,15 @@ export const LAYOUT_TABLE_MIN_CONTENT_CHARS = 100;
 const WARNING_BUDGET_EXCEEDED = '页面内容超出预算，已确定性裁剪';
 
 export type WebContentSectionName =
-  'text' | 'headings' | 'tables' | 'links' | 'buttons' | 'inputs' | 'selection';
+  | 'text'
+  | 'headings'
+  | 'tables'
+  | 'links'
+  | 'buttons'
+  | 'inputs'
+  | 'selection'
+  | 'editableText'
+  | 'editableSelection';
 
 export interface WebContentSection {
   name: WebContentSectionName;
@@ -94,6 +102,7 @@ export function truncateWithMark(text: string, maxChars: number): string {
 export function countSnapshotBodyChars(snapshot: PageSnapshot): number {
   let total = 0;
   total += (snapshot.visibleText ?? '').trim().length;
+  total += (snapshot.editableText ?? '').trim().length;
   for (const heading of snapshot.headings) total += heading.text.trim().length;
   for (const link of snapshot.links) total += link.text.trim().length;
   for (const button of snapshot.buttons) total += button.text.trim().length;
@@ -152,20 +161,20 @@ export function fillWebContentSections(
 
   if (mode === 'selection') {
     // §7.5：selection 模式独立预算；只送选中文本，正文不进入任何节（决议 Q9）
-    const selection = (snapshot.selection ?? '').trim();
+    const editableSelection = (snapshot.editableSelection ?? '').trim();
+    const selection = editableSelection || (snapshot.selection ?? '').trim();
+    const name = editableSelection ? 'editableSelection' : 'selection';
     if (selection.length > budget.selectionMaxChars) {
       truncated = true;
       addWarning(WARNING_BUDGET_EXCEEDED);
       return {
-        sections: [
-          { name: 'selection', content: truncateWithMark(selection, budget.selectionMaxChars) },
-        ],
+        sections: [{ name, content: truncateWithMark(selection, budget.selectionMaxChars) }],
         warnings,
         truncated,
       };
     }
     return {
-      sections: selection === '' ? [] : [{ name: 'selection', content: selection }],
+      sections: selection === '' ? [] : [{ name, content: selection }],
       warnings,
       truncated,
     };
@@ -195,6 +204,11 @@ export function fillWebContentSections(
   // text
   const bText = cap(snapshot.visibleText ?? '', budget.sectionVisibleTextMax);
   if (bText.content !== '') built.push({ name: 'text', ...bText });
+  const bEditable = cap(
+    snapshot.editableText ?? '',
+    Math.max(0, budget.sectionVisibleTextMax - (snapshot.visibleText ?? '').length),
+  );
+  if (bEditable.content !== '') built.push({ name: 'editableText', ...bEditable });
 
   // headings（每条一行；normalize 已保证 text 非空）
   const headingsLines = snapshot.headings

@@ -180,6 +180,38 @@ const invokeWatch = async <T>(
 };
 
 const bridge: AibrowseBridge = {
+  translationWorkspace: {
+    run: (input) => invoke(IPC.TranslationWorkspaceRun, input),
+    cancel: (id) => invoke(IPC.TranslationWorkspaceCancel, { id }),
+    save: (id) => invoke(IPC.TranslationWorkspaceSave, { id }),
+  },
+  subtitleClock: {
+    start: (input) => invoke(IPC.SubtitleClockStart, input),
+    read: (id) => invoke(IPC.SubtitleClockRead, { id }),
+    cancel: (id) => invoke(IPC.SubtitleClockCancel, { id }),
+  },
+  webAudioImport: {
+    read: (input) => invoke(IPC.WebAudioImport, input),
+    cancel: (id) => invoke(IPC.WebAudioImportCancel, { id }),
+  },
+  pdfWorkspace: {
+    read: (input) => invoke(IPC.PdfWorkspaceRead, input),
+    recognize: (input) => invoke(IPC.PdfWorkspaceRecognize, input),
+    export: (input) => invoke(IPC.PdfWorkspaceExport, input),
+    release: (id) => invoke(IPC.PdfWorkspaceRelease, { id }),
+    cancel: (id) => invoke(IPC.PdfWorkspaceCancel, { id }),
+  },
+  translationRegion: {
+    start: (input) => invoke(IPC.TranslationRegionStart, input),
+    startComic: (input) => invoke(IPC.TranslationComicStart, input),
+    crop: (input) => invoke(IPC.TranslationRegionCrop, input),
+    translate: (input) => invoke(IPC.TranslationRegionTranslate, input),
+    recognize: (input) => invoke(IPC.TranslationRegionRecognize, input),
+    translateText: (input) => invoke(IPC.TranslationRegionTranslateText, input),
+    discard: (id) => invoke(IPC.TranslationRegionDiscard, { id }),
+    valid: (id) => invoke(IPC.TranslationRegionValid, { id }),
+    cancel: (id) => invoke(IPC.TranslationRegionCancel, { id }),
+  },
   qualifiedScripts: {
     list: () => invoke(IPC.QualifiedScriptsList),
     install: (id) => invoke(IPC.QualifiedScriptsInstall, { id }),

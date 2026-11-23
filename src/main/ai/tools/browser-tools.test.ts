@@ -78,6 +78,18 @@ const ctxFor = (browser: BrowserController): ToolExecutionContext => ({
   runId: 'test-run',
 });
 const signal = new AbortController().signal;
+it('browser_read不把当前编辑态或编辑选区作为页面原文输出', () => {
+  const { content } = serializeSnapshotForTool(
+    makeSnapshot({
+      visibleText: '真正原文',
+      editableText: 'EDITABLE-CANARY-BODY',
+      editableSelection: 'EDITABLE-CANARY-SELECTION',
+    }),
+    8000,
+  );
+  expect(content).toContain('真正原文');
+  expect(content).not.toContain('EDITABLE-CANARY');
+});
 
 describe('A2 首批 8 工具定义', () => {
   it('恰好 8 个、全部只读/导航；无交互（find/scroll/click/fill）与搜索工具（A3/A4 红线）', () => {

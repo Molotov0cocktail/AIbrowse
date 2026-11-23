@@ -407,6 +407,10 @@ error ──reload/navigate──► loading        任意状态 ──closeTab�
   `input[type=button|submit|reset]`、`[role="button"]`（input 类按钮取 `value` 为可见文案）；
   inputs：`input:not([type="hidden"])`、`textarea`、`select`（value 取当前值、
   **`type=password` 除外——敏感信息不进快照**，select 取选中项文本）；tables：`table` 与 `[role="table"]`。
+- inputs.value 的类型语义是当前控件状态，不是网页原文Evidence；值可能来自用户、站点脚本或输入翻译。
+  共读和Agent启动上下文的inputs节由程序固定标记`current-ui / source-unverified`，保留当前值与现有预算；
+  browser_read继续不回显value，browser_find命中只说明控件位置。Research/Watch的闭合正文投影不接收inputs。
+  不凭value相等或一次可信input事件声称恢复原文归属；输入翻译的旧值只用于私有有界操作保护，不进历史或模型。
 - **可见性粗筛**（逐个元素，O(n) 且零副作用）：`offsetParent === null` 且
   `getClientRects().length === 0` → 跳过；`aria-hidden="true"`、`hidden` 属性 → 跳过；
   script/style/noscript/svg 内文、不可见 input 类型不采集；文本一律 `textContent.trim()`（空白折叠）。
@@ -420,25 +424,22 @@ error ──reload/navigate──► loading        任意状态 ──closeTab�
 
 ### 8.3 观察性采集与不污染承诺（First_stage §七.5）
 
-- 脚本以**观察性采集**为主：不注册事件、不触发任何页面回调、不修改页面数据、
-  不执行 Node API；唯一写操作是**唯一、命名空间受控（`data-aibrowse-el`）、幂等**
-  的 elementId 属性烙印（§8.4）。
+- 脚本以**观察性采集**为主：不注册页面事件、不修改业务数据、不执行 Node API；普通快照可写
+  `data-aibrowse-el` 诊断属性，译文来源投影快照不写该属性，避免影响 DOM epoch。属性不承担身份授权（§8.4）。
 - 固定脚本在独立 world 执行：无 preload、无 Node 集成、无 IPC 通道，页面无法借快照执行
   Node.js / Electron 特权 API（First_stage §七.7）。
 
-### 8.4 elementId 映射（Q1 决议：双层映射）
+### 8.4 elementId 映射（Q1 工程修订：私有映射为唯一身份源）
 
-- 扫描交互元素（links/buttons/inputs）时：已有 `data-aibrowse-el="n"` 属性则**复用**其 n；
-  否则分配文档级递增计数器 n 并写回该属性。id 字符串格式 `el-<n>`（如 `el-42`）。
-  **同一元素出现在多个集合**（`a[role=button]`、`input[type=button]` 同时进入 buttons/inputs）
-  时跨集合复用同一 id（T5 修复，保证一次快照内 id ↔ 元素一一对应）；
-  **敌手预置顶格合法烙印**（`9999999999`）时后续分配**回绕到 0 并跳过已用 id**
-  （T5 修复，保证 id 恒为 1–10 位数字，不被 normalize 丢弃）。
+- 扫描交互元素时只从上次私有 Map 复用同一个真实 Node 的 id；新 Node 使用文档级单调计数器，
+  不读取页面提供的烙印，不回绕复用旧 id。id 仍为 `el-<n>`（1–10 位数字）；空间耗尽安全拒绝。
+  同一元素在多个集合中复用同一 id。网站复制/伪造 `data-aibrowse-el` 不会取得旧元素身份。
 - 注入上下文维护 `Map<number, Element>`（`window.__aibrowsePage` 内）：
   **每次快照重建 Map，仅包含本次快照元素** → Map 有界（等于本次快照元素数）、无泄漏；
   快照生命周期 = 交付后至下一次快照/导航（页面世界重置时 Map 随世界销毁，自动释放）。
-- 同导航生命周期内回查：`Map` 直接取元素；跨导航（世界重置）后：经 `data-aibrowse-el`
-  重扫描可找回同一 id（DOM 未变时）。
+- 交互只经 isolated world 1001 私有 Map 取元素，并同步复核 connected、ownerDocument、可见性及动作语义。
+  导航后必须重新读取并取得新文档绑定，不通过 DOM 属性找回旧身份；世代/token 拒绝语义见第三阶段§5.2。
+- 本修订保留用户点击/填写效果，避免译文投影为保护 epoch 不写属性时无法执行动作，也阻止伪造属性劫持 ID。
 - **页面是敌手**：页面仍可篡改共享 DOM 与元素属性，所有内容继续经 §8.6 校验；独立 world 内的
   Map 和文档 token 不可通过网页同名 window 属性读写。交互执行前仍实时定位并复核元素类型和权限语义。
 
@@ -570,12 +571,12 @@ Cookie 或未提交地址。合法 URL query/fragment 保留，userinfo 拒绝�
 
 ### proposal Q1–Q4 拍板
 
-| #   | 决议                                                                                                                                                                                                              | 理由                                                                                                                      |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | elementId 双层映射：`data-aibrowse-el` 属性烙印 + 注入上下文 Map（每次快照重建，有界无泄漏）                                                                                                                      | 同导航生命周期内回查最快（Map）；跨导航可经属性找回；Map 重建保证生命周期语义与内存有界；页面篡改仅影响数据不构成权限问题 |
-| Q2  | 全部 view 常驻 contentView，`setVisible` 切换可见性；bounds 由渲染层 ResizeObserver 上报（`ui:content-bounds`，布局观察回调直接上报）；closeTab → removeChildView + close + 清监听器；窗口关闭 → dispose 幂等全清 | setVisible 避免重挂载/焦点抖动/z 序变化；chrome 高度是 React 布局结果，渲染层测量是唯一事实源                             |
-| Q3  | 显式 `persist:aibrowse` 分区（SessionManager 持有，多 Profile 预留）                                                                                                                                              | persist: 语义明确（重启保登录态）；命名分区是多 Profile 接口落点；defaultSession 隐式语义不利迁移                         |
-| Q4  | 四级降级阶梯 L0/L1/L2/L3 + 必填 meta.degraded/warnings                                                                                                                                                            | 「空集合」与「采集失败」必须可区分（调试面板与未来 AI 工具都依赖）；参数/状态问题安全返回不抛异常                         |
+| #   | 决议                                                                                                                                                                                                              | 理由                                                                                              |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Q1  | elementId 私有 Map 是唯一身份源（每次快照重建、有界）；DOM 烙印仅作诊断，修订详见§8.4                                                                                                                             | 同 Node 复用、新 Node 单调分配，不信任页面属性；交互复核 Document/世代/token 与实际动作语义       |
+| Q2  | 全部 view 常驻 contentView，`setVisible` 切换可见性；bounds 由渲染层 ResizeObserver 上报（`ui:content-bounds`，布局观察回调直接上报）；closeTab → removeChildView + close + 清监听器；窗口关闭 → dispose 幂等全清 | setVisible 避免重挂载/焦点抖动/z 序变化；chrome 高度是 React 布局结果，渲染层测量是唯一事实源     |
+| Q3  | 显式 `persist:aibrowse` 分区（SessionManager 持有，多 Profile 预留）                                                                                                                                              | persist: 语义明确（重启保登录态）；命名分区是多 Profile 接口落点；defaultSession 隐式语义不利迁移 |
+| Q4  | 四级降级阶梯 L0/L1/L2/L3 + 必填 meta.degraded/warnings                                                                                                                                                            | 「空集合」与「采集失败」必须可区分（调试面板与未来 AI 工具都依赖）；参数/状态问题安全返回不抛异常 |
 
 ### 相对草案的变更点（定稿后生效，T2/T4 按此实现）
 

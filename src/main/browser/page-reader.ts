@@ -16,6 +16,7 @@ import { normalizeSnapshot } from './snapshot-normalize';
 import { buildInteractionSource } from './interaction-script';
 import {
   BOUND_SNAPSHOT_SCRIPT_SOURCE,
+  bindSnapshotSource,
   buildBoundInteractionSource,
   PAGE_READER_WORLD_ID,
 } from './document-binding-script';
@@ -24,6 +25,16 @@ import {
   type InteractionAction,
   type NormalizedInteractionResult,
 } from './interaction-normalize';
+
+import { buildProjectedSnapshotSource } from './snapshot-script';
+import { TRANSLATION_WORLD_ID } from '../translation/document-bootstrap';
+import {
+  SOURCE_PROJECTION_CHECKPOINT_SCRIPT,
+  SOURCE_PROJECTION_READ_SCRIPT,
+  validateSourceProjection,
+  withSourceProjectionEpoch,
+  type TranslationProjectionRegistration,
+} from '../translation/source-projection-reader';
 
 export type CollectedPageSnapshot =
   | { status: 'collected'; snapshot: PageSnapshot; token: string | null }
@@ -84,6 +95,27 @@ function waitForSnapshotReadiness(
 
 export class PageReader {
   private readonly bindings = new WeakMap<WebContents, { documentId: number; token: string }>();
+  private readonly projections = new WeakMap<
+    WebContents,
+    { registration: TranslationProjectionRegistration; active: boolean }
+  >();
+
+  registerTranslationProjection(
+    contents: WebContents,
+    registration: TranslationProjectionRegistration,
+  ): () => void {
+    if (
+      !/^[a-f0-9]{32}$/.test(registration.nonce) ||
+      !Number.isSafeInteger(registration.documentId)
+    )
+      throw new Error('原文投影文档身份无效');
+    const state = { registration: Object.freeze({ ...registration }), active: true };
+    this.projections.set(contents, state);
+    return () => {
+      state.active = false;
+    };
+  }
+
   private snapshotShutdown = false;
   private stopOperation: Promise<void> | null = null;
   private readonly readers = new Map<AbortController, Promise<CollectedPageSnapshot>>();
@@ -133,7 +165,11 @@ export class PageReader {
     }
   }
 
-  private collectRequest(contents: WebContents): Promise<SnapshotRequestResult> {
+  private collectRequest(
+    contents: WebContents,
+    code = BOUND_SNAPSHOT_SCRIPT_SOURCE,
+    worldId = PAGE_READER_WORLD_ID,
+  ): Promise<SnapshotRequestResult> {
     let resolve!: (result: SnapshotRequestResult) => void;
     const promise = new Promise<SnapshotRequestResult>((done) => (resolve = done));
     const request: SnapshotRequest = {
@@ -149,11 +185,7 @@ export class PageReader {
     try {
       // The original Electron Promise remains observed even after entity retirement.
       // Only this owned request has a cancelled terminal; the transport is not fulfilled.
-      const native = contents.executeJavaScriptInIsolatedWorld(
-        PAGE_READER_WORLD_ID,
-        [{ code: BOUND_SNAPSHOT_SCRIPT_SOURCE }],
-        false,
-      );
+      const native = contents.executeJavaScriptInIsolatedWorld(worldId, [{ code }], false);
       void native.then(
         (value: unknown) => request.finish({ status: 'fulfilled', value }),
         (error: unknown) => request.finish({ status: 'rejected', error }),
@@ -193,9 +225,14 @@ export class PageReader {
     documentId: number,
     signal: AbortSignal,
   ): Promise<CollectedPageSnapshot> {
+    let projection = this.projections.get(webContents);
+    if (projection && projection.registration.documentId < documentId) {
+      this.projections.delete(webContents);
+      projection = undefined;
+    }
     const fallback = {
       url: webContents.getURL(),
-      title: webContents.getTitle(),
+      title: projection ? '' : webContents.getTitle(),
       documentId, // A3：主进程侧导航世代（TabManager 维护），页面/模型不可伪造
     };
 
@@ -236,7 +273,43 @@ export class PageReader {
           };
         if (webContents.getURL() !== '' && !webContents.isLoadingMainFrame()) break;
       }
-      const result = await this.collectRequest(webContents);
+      let code = BOUND_SNAPSHOT_SCRIPT_SOURCE;
+      if (projection) {
+        const state = projection;
+        const current = () =>
+          state.registration.documentId === documentId &&
+          state.active &&
+          this.projections.get(webContents) === state &&
+          !signal.aborted &&
+          !this.snapshotShutdown &&
+          state.registration.isCurrent();
+        const execute = async (source: string, world: number): Promise<unknown> => {
+          if (!current()) throw new Error('原文投影文档已撤销');
+          const result = await this.collectRequest(webContents, source, world);
+          if (result.status !== 'fulfilled' || !current()) throw new Error('原文投影读取不可用');
+          return result.value;
+        };
+        const epoch = await execute(SOURCE_PROJECTION_CHECKPOINT_SCRIPT, PAGE_READER_WORLD_ID);
+        if (typeof epoch !== 'string' || epoch.length > 128) throw new Error('原文投影时序无效');
+        const rawProjection = await execute(SOURCE_PROJECTION_READ_SCRIPT, TRANSLATION_WORLD_ID);
+        const entries = validateSourceProjection(rawProjection, state.registration.nonce);
+        if (!entries) throw new Error('原文投影不可验证，经典替换须完整结构映射');
+        code = bindSnapshotSource(
+          withSourceProjectionEpoch(epoch, buildProjectedSnapshotSource(entries)),
+        );
+      }
+      const result = await this.collectRequest(webContents, code);
+      if (!projection && this.projections.has(webContents)) {
+        fallback.title = '';
+        throw new Error('采集期间启用了原文投影');
+      }
+      if (
+        projection &&
+        (!projection.active ||
+          this.projections.get(webContents) !== projection ||
+          !projection.registration.isCurrent())
+      )
+        throw new Error('原文投影文档已撤销');
       if (result.status === 'cancelled') return cancelledSnapshot();
       if (result.status === 'rejected') throw result.error;
       raw = result.value;
@@ -252,7 +325,12 @@ export class PageReader {
       }
     } catch (err) {
       // L2：页面冻结/崩溃/导航竞态导致执行上下文失效（§8.5）
-      const reason = err instanceof Error ? err.message : String(err);
+      if (this.snapshotShutdown) return cancelledSnapshot();
+      const reason = projection
+        ? '原文投影不可验证，仅返回主进程URL'
+        : err instanceof Error
+          ? err.message
+          : String(err);
       return {
         status: 'collected',
         snapshot: this.buildL2(fallback, `页面采集脚本执行失败：${reason}`),
@@ -267,6 +345,15 @@ export class PageReader {
         ? envelope['token']
         : null;
     const snapshot = normalizeSnapshot(token === null ? null : envelope?.['snapshot'], fallback);
+    const snapshotPayload = envelope?.['snapshot'];
+    if (
+      projection &&
+      snapshotPayload &&
+      typeof snapshotPayload === 'object' &&
+      (snapshotPayload as Record<string, unknown>)['sourceSelectionOmitted'] === true
+    ) {
+      snapshot.meta.warnings.unshift('选区包含部分译文节点，无法确定对应原文，已省略选区');
+    }
     const collected: CollectedPageSnapshot = { status: 'collected', snapshot, token };
     if (snapshot.meta.degraded === 'main-process-only') {
       // 执行成功但结果不可用（脚本返回 ok:false/垃圾）——补充上下文说明
