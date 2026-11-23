@@ -41,7 +41,11 @@ const localWhisper = localWhisperEnabled
 const definedPdfFixtures = process.env.AIBROWSE_NATIVE_PDF_FIXTURES;
 const pdfFixtures = definedPdfFixtures ? fs.realpathSync(definedPdfFixtures) : null;
 const localOcrMode = verticalOcr || smallOcr ? '2' : process.env.AIBROWSE_NATIVE_LOCAL_OCR;
-const localOcr = ['1', '2'].includes(localOcrMode)
+const localOcrEnabled = ['1', '2'].includes(localOcrMode);
+const ocrModelDirectory = process.env.AIBROWSE_NATIVE_OCR_MODELS;
+if (localOcrEnabled)
+  assert(ocrModelDirectory && path.isAbsolute(ocrModelDirectory), '缺少本机OCR模型验收目录');
+const localOcr = localOcrEnabled
   ? {
       runtime: path.join(
         directory,
@@ -49,7 +53,7 @@ const localOcr = ['1', '2'].includes(localOcrMode)
           ? 'ocr-preview-998eb73d6a8e4f5d830c0d94b54c5599/dist/aibrowse-ocr-preview'
           : 'ocr-preview-ea2aa30cbe544e38a2f07101a14db4c6/dist/aibrowse-ocr-preview',
       ),
-      model: 'D:/galtool/Luna/files/ocrmodel/edbc9c4eb1752a6860d6465ce760f7a0',
+      model: ocrModelDirectory,
     }
   : null;
 assert(!publicComic || (!pdfFixtures && !localOcr));
