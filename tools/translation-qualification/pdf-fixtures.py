@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 import pymupdf
 
 
@@ -52,10 +52,56 @@ def make_ocr_sheet(output: Path, fonts: Path) -> None:
     image.save(output)
 
 
+def make_ocr_variations(output: Path, fonts: Path) -> None:
+    cases = {}
+
+    def place(tile, scene, position, source, rows):
+        left, top = position
+        ink = ImageChops.difference(tile, Image.new("RGB", tile.size, "white")).getbbox()
+        if not ink:
+            raise ValueError("无测试文字像素")
+        scene.paste(tile, position)
+        rows.append({"source": source, "ink": [ink[0] + left, ink[1] + top, ink[2] + left, ink[3] + top]})
+
+    for name, size, degrees in (("small", 16, 0), ("rotated", 36, 12)):
+        image = Image.new("RGB", (1160, 1000), "white")
+        rows = []
+        for index, (source, face) in enumerate((
+            ("Do not remove sample 17.", "msyh.ttc"),
+            ("请保留第17份样本。", "msyh.ttc"),
+            ("檢查第17份樣本。", "msyh.ttc"),
+            ("午前九時に図書館へ行きます。", "YuGothM.ttc"),
+        )):
+            font = ImageFont.truetype(str(fonts / face), size + (2 if face == "YuGothM.ttc" else 0))
+            tile = Image.new("RGB", (630, 66), "white")
+            ImageDraw.Draw(tile).text((18, 8), source, fill="black", font=font)
+            if degrees:
+                tile = tile.rotate(degrees, expand=True, fillcolor="white", resample=Image.Resampling.BICUBIC)
+            place(tile, image, (64, 42 + index * 236), source, rows)
+        image.save(output / f"ocr-{name}.png")
+        cases[name] = {"pixels": image.size, "expectedInOrder": rows}
+
+    image = Image.new("RGB", (720, 820), "white")
+    rows = []
+    font = ImageFont.truetype(str(fonts / "YuGothM.ttc"), 40)
+    for x, source in ((510, "午前九時に集合"), (315, "資料を保管")):
+        tile = Image.new("RGB", (80, 510), "white")
+        draw = ImageDraw.Draw(tile)
+        for index, letter in enumerate(source):
+            draw.text((18, 12 + 54 * index), letter, fill="black", font=font)
+        place(tile, image, (x, 92), source, rows)
+    image.save(output / "ocr-vertical.png")
+    cases["vertical"] = {"pixels": image.size, "expectedInOrder": rows}
+    (output / "ocr-layout-expectation.json").write_text(
+        json.dumps(cases, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("--fonts", type=Path, default=Path("C:/Windows/Fonts"))
+    parser.add_argument("--ocr-variance", action="store_true")
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[2]
     output = args.output.resolve()
@@ -74,6 +120,8 @@ def main() -> None:
         for name, document in (("native", native), ("scanned", scanned), ("mixed", mixed)):
             document.save(output / f"{name}.pdf", garbage=4, deflate=True)
     make_ocr_sheet(output / "multilingual.png", args.fonts)
+    if args.ocr_variance:
+        make_ocr_variations(output, args.fonts)
 
     results = {}
     for name, expected in (("native", [(True, False)]), ("scanned", [(False, True)]), ("mixed", [(True, False), (False, True), (True, True)])):

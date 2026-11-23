@@ -12047,15 +12047,16 @@ async function runWatchD9EndToEndSmoke(
     await uiJs(
       uiWc,
       `(() => {
-        const setInput = (input, value) => {
-          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
-          setter.call(input, value);
-          input.dispatchEvent(new Event('input', { bubbles: true }));
-        };
-        const source = document.querySelector('.watch-wizard label:first-of-type input');
-        if (!source) throw new Error('七步向导：Source 输入不存在');
-        setInput(source, ${JSON.stringify(wizardSourceId)});
+        const usePage = [...document.querySelectorAll('.watch-wizard button')]
+          .find((candidate) => candidate.textContent?.trim() === '使用当前网页');
+        if (!usePage) throw new Error('七步向导：使用当前网页入口不存在');
+        usePage.click();
       })()`,
+    );
+    assert(
+      (await uiJs(uiWc, `document.querySelector('.watch-wizard input')?.value`)) ===
+        wizardPages.researchCaptureUrl,
+      '8.26-E2E：独立监控目标没有绑定当前网页',
     );
     const clickWizardNext = async (): Promise<void> => {
       await uiJs(
@@ -12194,8 +12195,23 @@ async function runWatchD9EndToEndSmoke(
       10000,
       '8.26-E2E：七步向导创建未完成',
     );
-    wizardRuleId = repo.listRulesBySource(wizardSourceId)[0]?.id ?? null;
-    assert(wizardRuleId !== null, '8.26-E2E：七步 DOM 向导未持久化 Rule');
+    const wizardUrl = wizardPages.researchCaptureUrl;
+    const createdRules = repo
+      .listRules()
+      .filter((rule) => rule.target.type === 'page' && rule.target.pageUrl === wizardUrl);
+    const created = createdRules[0];
+    wizardRuleId = created?.id ?? null;
+    const owner = created && repo.getIndependentTarget(created.sourceId);
+    assert(
+      createdRules.length === 1 &&
+        created?.bindingKind === 'watch-target' &&
+        created.accessMode === 'session' &&
+        created.baselineVersion === 1 &&
+        owner?.canonicalUrl === wizardUrl &&
+        owner.aiShareMode === 'blocked' &&
+        repo.listRulesBySource(wizardSourceId).length === 0,
+      '8.26-E2E：七步 DOM 向导未在独立目标保存规则与基线',
+    );
 
     await uiJs(
       uiWc,

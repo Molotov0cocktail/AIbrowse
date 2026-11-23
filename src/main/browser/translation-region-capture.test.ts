@@ -142,6 +142,89 @@ it('本机识别只取当前裁片，识别文字发送使用绑定原文并完�
   service.clear();
 });
 
+const leftColumn = {
+  x: 456,
+  y: 124,
+  width: 71,
+  height: 324,
+  source: '資料を保管',
+  confidence: 'clear' as const,
+};
+const rightColumn = {
+  x: 725,
+  y: 121,
+  width: 73,
+  height: 460,
+  source: '午前九時に集合',
+  confidence: 'clear' as const,
+};
+
+it('可判定的日文纵列从右向左预览，确认时发送同一顺序且图像留在本机', async () => {
+  const raw = Object.freeze([leftColumn, rightColumn]);
+  const remoteText = vi.fn(async () => []);
+  const remoteImage = vi.fn(async () => []);
+  const target = {
+    target: 'https://fixture.test',
+    model: 'text-model',
+    isCurrent: open,
+    translate: remoteImage,
+    translateText: remoteText,
+  };
+  const { service, capturePage } = fixture(
+    () => target,
+    async () => raw,
+  );
+  capturePage.mockResolvedValue(image(400, 300));
+  expect(await service.start(id, tabId, 'ui', open)).toMatchObject({ ok: true });
+  const selected = service.crop({ id, rect: { x: 0, y: 0, width: 220, height: 250 } }, 'ui', open);
+  if (!selected.ok) throw new Error('测试裁片未准备');
+  const ref = { id, selectionId: selected.image.selectionId };
+  const ordered = [rightColumn, leftColumn];
+  expect(await service.recognize(ref, 'ui', open)).toEqual({ ok: true, boxes: ordered });
+  expect(remoteText).not.toHaveBeenCalled();
+  expect(
+    await service.translate(
+      {
+        ...ref,
+        expectedTarget: target.target,
+        expectedModel: target.model,
+        targetLanguage: 'zh-CN',
+      },
+      'ui',
+      open,
+      'text',
+    ),
+  ).toEqual({ ok: true, boxes: [] });
+  expect(remoteText).toHaveBeenCalledExactlyOnceWith(
+    ordered,
+    'zh-CN',
+    expect.any(AbortSignal),
+    expect.any(Function),
+  );
+  expect(remoteImage).not.toHaveBeenCalled();
+  expect(raw).toEqual([leftColumn, rightColumn]);
+  service.clear();
+});
+
+it.each([
+  ['混合文字', { ...rightColumn, source: '午前9時' }, 250],
+  ['低置信', { ...rightColumn, confidence: 'uncertain' as const }, 250],
+  ['横向重叠', { ...rightColumn, x: 486 }, 250],
+  ['纵向错位', { ...rightColumn, y: 520 }, 250],
+  ['实际像素为横框', rightColumn, 25],
+] as const)('保留%s的识别原序', async (_case, candidate, height) => {
+  const raw = [leftColumn, candidate];
+  const { service, capturePage } = fixture(undefined, async () => raw);
+  capturePage.mockResolvedValue(image(400, 300));
+  expect(await service.start(id, tabId, 'ui', open)).toMatchObject({ ok: true });
+  const selected = service.crop({ id, rect: { x: 0, y: 0, width: 310, height } }, 'ui', open);
+  if (!selected.ok) throw new Error('测试裁片未准备');
+  expect(
+    await service.recognize({ id, selectionId: selected.image.selectionId }, 'ui', open),
+  ).toEqual({ ok: true, boxes: raw });
+  service.clear();
+});
+
 it('用设备像素编码原图，裁片只来自同一预览且必须位于其内', async () => {
   const { service, contents, capturePage, raster } = fixture();
   const actual = image(400, 300, 1.25);

@@ -19,9 +19,11 @@ const publicPlaybackOnly = process.argv[3] === '--public-playback' || publicPlay
 const publicWave = process.argv[3] === '--public-wave' || publicPlaybackOnly;
 const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
+const verticalOcr = process.argv[3] === '--vertical-ocr';
 assert(
   (process.argv.length <= 3 ||
-    (process.argv.length === 4 && (publicComic || publicWave || publicArt || probeCompositor))) &&
+    (process.argv.length === 4 &&
+      (publicComic || publicWave || publicArt || probeCompositor || verticalOcr))) &&
     /^--dpi=(100|125)$/.test(dpiArgument),
 );
 const deviceScale = Number(dpiArgument.slice(6)) / 100;
@@ -37,7 +39,7 @@ const localWhisper = localWhisperEnabled
   : null;
 const definedPdfFixtures = process.env.AIBROWSE_NATIVE_PDF_FIXTURES;
 const pdfFixtures = definedPdfFixtures ? fs.realpathSync(definedPdfFixtures) : null;
-const localOcrMode = process.env.AIBROWSE_NATIVE_LOCAL_OCR;
+const localOcrMode = verticalOcr ? '2' : process.env.AIBROWSE_NATIVE_LOCAL_OCR;
 const localOcr = ['1', '2'].includes(localOcrMode)
   ? {
       runtime: path.join(
@@ -51,6 +53,7 @@ const localOcr = ['1', '2'].includes(localOcrMode)
   : null;
 assert(!publicComic || (!pdfFixtures && !localOcr));
 assert(!publicArt || localOcr);
+assert(!verticalOcr || !pdfFixtures);
 if (pdfFixtures) {
   assert(
     path.dirname(pdfFixtures) === directory &&
@@ -124,17 +127,32 @@ const pdfPayloads = pdfFixtures
 const ocrRequest = localOcr ? 8 + pdfPayloads.length : -1;
 const artRequest = publicArt ? ocrRequest + 1 : -1;
 const requestCount = 8 + pdfPayloads.length + Number(!!localOcr) + Number(publicArt);
-const ocrText = [
-  ['Do not remove sample 17.', '请勿删除第17份样本。'],
-  ['请保留第17份样本。', '请保留第17份样本。'],
-  ['檢查第17份樣本。', '检查第17份样本。'],
-  ['午前九時に図書館へ行きます。', '上午九点去图书馆。'],
-];
+const ocrText = verticalOcr
+  ? [
+      ['午前九時に集合', '上午九点集合。'],
+      ['資料を保管', '保管资料。'],
+    ]
+  : [
+      ['Do not remove sample 17.', '请勿删除第17份样本。'],
+      ['请保留第17份样本。', '请保留第17份样本。'],
+      ['檢查第17份樣本。', '检查第17份样本。'],
+      ['午前九時に図書館へ行きます。', '上午九点去图书馆。'],
+    ];
 const ocrSample = localOcr
   ? fs.readFileSync(
-      path.join(directory, 'pdf-fixtures-59fa42f2fddd4b3092f5626b151847a5/multilingual.png'),
+      path.join(
+        directory,
+        verticalOcr
+          ? 'pdf-fixtures-2a748343591e420bb9db1431f80cec68/ocr-vertical.png'
+          : 'pdf-fixtures-59fa42f2fddd4b3092f5626b151847a5/multilingual.png',
+      ),
     )
   : null;
+if (verticalOcr)
+  assert.equal(
+    createHash('sha256').update(ocrSample).digest('hex'),
+    'bd1c73417a7c069301fbc6ace74dac7bb42824002e0d55d9ec7fb94c544626e5',
+  );
 const artSample = publicArt
   ? fs.readFileSync(path.join(directory, 'workspace-native-mvtcc4/public-bubble-2.png'))
   : null;
@@ -243,7 +261,9 @@ const server = http.createServer(async (request, response) => {
       .writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
       .end(
         '<meta charset="utf-8"><link rel="icon" href="data:,"><title>本机识别夹具</title>' +
-          '<body style="background:white"><img id="ocr-fixture" src="/fixture-ocr.png" style="display:block;width:860px"></body>',
+          '<body style="background:white"><img id="ocr-fixture" src="/fixture-ocr.png" style="display:block;width:' +
+          (verticalOcr ? '460px' : '860px') +
+          '"></body>',
       );
     return;
   }
@@ -465,6 +485,7 @@ try {
     pdfFixtures: !!pdfFixtures,
     localWhisper,
     localOcr,
+    ocrText,
     requestCount,
     sha256: createHash('sha256').update(fs.readFileSync(builtMain)).digest('hex'),
   };

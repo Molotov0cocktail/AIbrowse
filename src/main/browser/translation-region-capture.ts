@@ -81,6 +81,29 @@ const preview = (buffer: Buffer, size: Size): RegionImage => ({
   png: 'data:image/png;base64,' + buffer.toString('base64'),
 });
 
+function orderLocalRecognition(
+  boxes: readonly VisualOcrBox[],
+  size: Size,
+): readonly VisualOcrBox[] {
+  if (boxes.length < 2) return boxes;
+  const isVerticalColumn = (box: VisualOcrBox) =>
+    box.confidence === 'clear' &&
+    box.height * size.height >= 2 * box.width * size.width &&
+    /^[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}]+$/u.test(
+      box.source.replace(/[\p{P}\p{Zs}]/gu, ''),
+    );
+  if (boxes.some((box) => !isVerticalColumn(box))) return boxes;
+
+  const top = Math.max(...boxes.map((box) => box.y));
+  const bottom = Math.min(...boxes.map((box) => box.y + box.height));
+  if (2 * (bottom - top) < Math.min(...boxes.map((box) => box.height))) return boxes;
+
+  const ordered = [...boxes].sort((left, right) => right.x - left.x);
+  return ordered.some((box, index) => index > 0 && box.x + box.width > ordered[index - 1]!.x)
+    ? boxes
+    : ordered;
+}
+
 function discardSelection(session: CaptureSession): void {
   session.selected?.controller.abort();
   delete session.selected;
@@ -340,8 +363,10 @@ export class TranslationRegionCapture {
     try {
       const boxes = await this.recognizeLocal(png, signal, current);
       if (current() && !signal.aborted && boxes) {
-        selected.recognized = boxes;
-        return { ok: true, boxes };
+        const size = pngSize(png);
+        const ordered = size ? orderLocalRecognition(boxes, size) : boxes;
+        selected.recognized = ordered;
+        return { ok: true, boxes: ordered };
       }
     } catch {
       // Local runtime paths and engine output belong only in the task.

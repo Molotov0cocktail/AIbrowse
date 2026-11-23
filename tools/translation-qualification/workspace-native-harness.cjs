@@ -1153,7 +1153,7 @@ async function run(win) {
     check(
       'localOcrPreview',
       (await wait(
-        '同一裁片本机读取四种文字且顺序正确',
+        '同一裁片本机识别的框数、文字和顺序正确',
         async () => {
           report.localOcrDisplay = await js(`(() => {
         const entries = [...document.querySelectorAll('.translation-ocr-results li')].map((row)=>row.firstChild.textContent);
@@ -1162,14 +1162,9 @@ async function run(win) {
       })()`);
           persist();
           return (
-            report.localOcrDisplay.boxes === 4 &&
+            report.localOcrDisplay.boxes === input.ocrText.length &&
             JSON.stringify(report.localOcrDisplay.entries) ===
-              JSON.stringify([
-                'Do not remove sample 17.',
-                '请保留第17份样本。',
-                '檢查第17份樣本。',
-                '午前九時に図書館へ行きます。',
-              ])
+              JSON.stringify(input.ocrText.map(([source]) => source))
           );
         },
         40_000,
@@ -1180,7 +1175,7 @@ async function run(win) {
       'localOcrTextOnly',
       (await wait('仅发送OCR文字后译文回填', () =>
         js(
-          `document.querySelector('.translation-ocr-results')?.textContent.includes('上午九点去图书馆。')`,
+          `document.querySelector('.translation-ocr-results')?.textContent.includes(${JSON.stringify(input.ocrText.at(-1)[1])})`,
         ),
       )) &&
         report.network.provider === prior + 1 &&
