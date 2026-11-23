@@ -12,7 +12,9 @@ it('wrapper每轮强制选择单一Variant，dev使用真实spawn hook且无合�
     "param([Parameter(Mandatory)][ValidateSet('dev','production')][string]$Variant)",
   );
   expect(source).not.toContain("foreach ($variant in @('dev','production'))");
-  expect(source).toContain("@('--import',([Uri]::new($scopeTool).AbsoluteUri),$cli,'dev')");
+  expect(source).toContain(
+    "@('--dns-result-order=ipv4first','--import',([Uri]::new($scopeTool).AbsoluteUri),$cli,'dev')",
+  );
   expect(source).toContain('[AIbrowse.ReleaseProfile.JobProcess]::Execute');
   expect(source).toContain('[AIbrowse.ReleaseProfile.JobProcess]::AssertContains');
   expect(source).toContain("else{@('.')}");
