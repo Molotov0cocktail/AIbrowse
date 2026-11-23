@@ -5,11 +5,14 @@ param(
   [string]$CurrentCandidateScopeId = '',
   [string]$CurrentCandidateOracleSha256 = '',
   [switch]$ActivationDiagnostic,
-  [switch]$SnapshotPhasesDiagnostic
+  [switch]$SnapshotPhasesDiagnostic,
+  [switch]$SnapshotLatencyDiagnostic
 )
 $ErrorActionPreference = 'Stop'
-if (($ActivationDiagnostic -and $SnapshotPhasesDiagnostic) -or
-    (($ActivationDiagnostic -or $SnapshotPhasesDiagnostic) -and $Mode -ne 'feasibility')) { throw '诊断仅允许独立短场' }
+$enabledDiagnostics = @($ActivationDiagnostic, $SnapshotPhasesDiagnostic, $SnapshotLatencyDiagnostic).Where({ [bool]$_ })
+if ($enabledDiagnostics.Count -gt 1 -or ($enabledDiagnostics.Count -eq 1 -and $Mode -ne 'feasibility')) {
+  throw '诊断仅允许独立场且不能同时开启'
+}
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if ($ScopeId -notmatch '^performance-check-[a-f0-9]{32}$') { throw 'scope id invalid' }
 $scope = Join-Path $repository "log/stage7-e4/$ScopeId"
@@ -51,8 +54,8 @@ $seedPath = Join-Path $scope 'seed.cjs'
 VerifyBinding $seedPath $build.toolArtifacts.'seed.cjs' 'seed'
 VerifyBinding $build.electron.path $build.electron.sha256 'Electron'
 
-$durationMs = if ($Mode -in @('long', 'fixed-long')) { 7200000 } elseif ($Mode -eq 'turnover') { 1080000 } elseif ($Mode -eq 'feasibility') { 300000 } else { 0 }
-$workMs = if ($Mode -in @('long', 'fixed-long')) { 7500000 } elseif ($Mode -eq 'turnover') { 1140000 } else { 600000 }
+$durationMs = if ($SnapshotLatencyDiagnostic) { 900000 } elseif ($Mode -in @('long', 'fixed-long')) { 7200000 } elseif ($Mode -eq 'turnover') { 1080000 } elseif ($Mode -eq 'feasibility') { 300000 } else { 0 }
+$workMs = if ($SnapshotLatencyDiagnostic) { 1020000 } elseif ($Mode -in @('long', 'fixed-long')) { 7500000 } elseif ($Mode -eq 'turnover') { 1140000 } else { 600000 }
 $wholeDeadlineMs = if ($Mode -in @('baseline','candidate')) { 900000 } else { $workMs }
 $controlPath = Join-Path $scope 'control.json'
 $jobPath = Join-Path $scope 'job.json'
@@ -89,6 +92,7 @@ $control = [ordered]@{
 if ($null -ne $baseline) { $control.baseline = $baseline }
 if ($ActivationDiagnostic) { $control.activationDiagnostic = $true }
 if ($SnapshotPhasesDiagnostic) { $control.snapshotPhasesDiagnostic = $true }
+if ($SnapshotLatencyDiagnostic) { $control.snapshotLatencyDiagnostic = $true }
 $baselineApplicabilityBinding = $null
 $fixedSourceManifestBinding = $null
 $baselineBuildBinding = $null
