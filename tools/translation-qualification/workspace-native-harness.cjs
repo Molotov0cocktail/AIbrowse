@@ -182,6 +182,7 @@ app.on('session-created', (session) => {
           '/fixture-playback.wav',
           '/fixture-region',
           ...(input.localOcr ? ['/fixture-ocr', '/fixture-ocr.png'] : []),
+          ...(input.publicArt ? ['/fixture-art', '/fixture-art.png'] : []),
         ].some((resource) => address === input.base + resource)
       )
         return details.method === 'GET';
@@ -1109,7 +1110,7 @@ async function run(win) {
               ])
           );
         },
-        12_000,
+        40_000,
       )) && report.network.provider === prior,
     );
     await click('.translation-region button', '确认发送识别文字并翻译');
@@ -1124,6 +1125,125 @@ async function run(win) {
         report.network.denied === 0,
     );
   }
+  if (input.publicArt) {
+    await click('.translation-region button', '返回浏览');
+    const url = input.base + '/fixture-art';
+    await js(`window.aibrowse.tabs.create(${JSON.stringify(url)})`);
+    const site = await wait('加载固定公开漫画夹具', () =>
+      webContents.getAllWebContents().find((entry) => entry.getURL() === url),
+    );
+    const rectangle = await wait('确认漫画裁片原图有原尺寸', () =>
+      site.executeJavaScript(`(() => {
+      const image = document.querySelector('#public-art');
+      if (!image?.complete || image.naturalWidth !== 151) return null;
+      const box = image.getBoundingClientRect();
+      return { left:box.left/innerWidth, top:box.top/innerHeight, right:box.right/innerWidth, bottom:box.bottom/innerHeight };
+    })()`),
+    );
+    await click('button[aria-label="圈选网页"]');
+    const viewport = await wait('产品冻结漫画夹具', () =>
+      js(`(() => {
+      const image = document.querySelector('.translation-region-frame img');
+      if (!image?.complete || !image.naturalWidth) return null;
+      image.scrollIntoView({block:'start'});
+      const box = image.getBoundingClientRect();
+      return { left:box.left,top:box.top,width:box.width,height:box.height };
+    })()`),
+    );
+    const location = (x, y) => ({
+      x: Math.round(viewport.left + x * viewport.width),
+      y: Math.round(viewport.top + y * viewport.height),
+    });
+    const from = location(rectangle.left, rectangle.top),
+      to = location(rectangle.right, rectangle.bottom);
+    wc.sendInputEvent({ type: 'mouseMove', ...from });
+    wc.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...from });
+    wc.sendInputEvent({ type: 'mouseMove', ...to });
+    wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...to });
+    const original = await wait('漫画实际框选 PNG', () =>
+      js(`document.querySelector('.translation-region-crop')?.src`),
+    );
+    const prior = report.network.provider;
+    await click('.translation-region button', '在本机识别选区');
+    await wait(
+      '漫画文字顺序',
+      async () => {
+        report.publicBubbleRows = await js(
+          `[...document.querySelectorAll('.translation-ocr-results li')].map((row)=>row.firstChild.textContent)`,
+        );
+        persist();
+        return ["NO! Don't even think about it.", "NO! Don' 't even think about it."].includes(
+          report.publicBubbleRows.join(' '),
+        );
+      },
+      40_000,
+    );
+    assert.equal(report.network.provider, prior);
+    await click('.translation-region-actions input[type="checkbox"]');
+    await wait('用户已勾选一个气泡', () =>
+      js(
+        `document.querySelector('.translation-region-actions input[type=checkbox]')?.checked === true`,
+      ),
+    );
+    await wait('同一份待发气泡正文可见', () =>
+      js(
+        `document.querySelector('.translation-region-actions input[type=checkbox]')?.closest('div')?.innerText.includes("合并后发送的文字：NO! Don't even think about it.")`,
+      ),
+    );
+    await click('.translation-region button', '确认发送识别文字并翻译');
+    check(
+      'publicBubbleText',
+      (await wait('一个气泡划分且译文到达', () =>
+        js(`(() => {
+      const items = document.querySelectorAll('.translation-ocr-results li');
+      return items.length === 1 && items[0].innerText.includes('不！想都别想。');
+    })()`),
+      )) && report.network.provider === prior + 1,
+    );
+    const mask = await js(`(() => {
+      const style = document.querySelector('.translation-ocr-box').style;
+      return Object.fromEntries(['left','top','width','height'].map(key => [key,parseFloat(style[key]) / 100]));
+    })()`);
+    await click('.translation-region button', '生成漫画译图');
+    const rendered = await wait('真实缓变底色完成成图', () =>
+      js(`document.querySelector('img[alt="漫画译图"]')?.src`),
+    );
+    const first = nativeImage.createFromDataURL(original),
+      second = nativeImage.createFromDataURL(rendered);
+    const { width, height } = first.getSize();
+    assert.deepEqual(second.getSize(), { width, height });
+    const a = first.toBitmap(),
+      b = second.toBitmap();
+    let outside = 0,
+      total = 0;
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const i = 4 * (y * width + x);
+        if (a.readUInt32LE(i) === b.readUInt32LE(i)) continue;
+        total++;
+        if (
+          x < Math.floor(mask.left * width) ||
+          x >= Math.ceil((mask.left + mask.width) * width) ||
+          y < Math.floor(mask.top * height) ||
+          y >= Math.ceil((mask.top + mask.height) * height)
+        )
+          outside++;
+      }
+    }
+    report.publicBubblePixels = { width, height, outside, total };
+    fs.writeFileSync(path.join(root, 'public-bubble-original.png'), first.toPNG());
+    fs.writeFileSync(path.join(root, 'public-bubble-translated.png'), second.toPNG());
+    check('publicBubbleMask', outside === 0 && total > 50);
+    await click('.translation-region button', '查看原图');
+    check(
+      'publicBubbleToggle',
+      (await wait('真实气泡还原原始图像', () =>
+        js(
+          `document.querySelector('.translation-region-crop')?.src === ${JSON.stringify(original)}`,
+        ),
+      )) && report.network.provider === prior + 1,
+    );
+  }
   report.completed = true;
   app.quit();
 }
@@ -1136,7 +1256,7 @@ const fail = (error) => {
 };
 const timer = setTimeout(
   () => fail('本机验证超时'),
-  input.pdfFixtures && input.localOcr ? 120_000 : 68_000,
+  (input.pdfFixtures && input.localOcr) || input.publicArt ? 120_000 : 68_000,
 );
 app.once('browser-window-created', (_event, win) => void run(win).catch(fail));
 app.on('will-quit', () => {

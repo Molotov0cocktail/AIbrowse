@@ -15,10 +15,11 @@ const comicChapter =
   process.argv[3] === '--public-comic' ? 1 : process.argv[3] === '--public-comic-2' ? 2 : 0;
 const publicComic = comicChapter !== 0;
 const publicWave = process.argv[3] === '--public-wave';
+const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
 assert(
   (process.argv.length <= 3 ||
-    (process.argv.length === 4 && (publicComic || publicWave || probeCompositor))) &&
+    (process.argv.length === 4 && (publicComic || publicWave || publicArt || probeCompositor))) &&
     /^--dpi=(100|125)$/.test(dpiArgument),
 );
 const deviceScale = Number(dpiArgument.slice(6)) / 100;
@@ -35,19 +36,19 @@ const localWhisper = localWhisperEnabled
 const definedPdfFixtures = process.env.AIBROWSE_NATIVE_PDF_FIXTURES;
 const pdfFixtures = definedPdfFixtures ? fs.realpathSync(definedPdfFixtures) : null;
 const localOcrMode = process.env.AIBROWSE_NATIVE_LOCAL_OCR;
-const localOcr =
-  ['1', '2'].includes(localOcrMode)
-    ? {
-        runtime: path.join(
-          directory,
-          localOcrMode === '2'
-            ? 'ocr-preview-998eb73d6a8e4f5d830c0d94b54c5599/dist/aibrowse-ocr-preview'
-            : 'ocr-preview-ea2aa30cbe544e38a2f07101a14db4c6/dist/aibrowse-ocr-preview',
-        ),
-        model: 'D:/galtool/Luna/files/ocrmodel/edbc9c4eb1752a6860d6465ce760f7a0',
-      }
-    : null;
+const localOcr = ['1', '2'].includes(localOcrMode)
+  ? {
+      runtime: path.join(
+        directory,
+        localOcrMode === '2'
+          ? 'ocr-preview-998eb73d6a8e4f5d830c0d94b54c5599/dist/aibrowse-ocr-preview'
+          : 'ocr-preview-ea2aa30cbe544e38a2f07101a14db4c6/dist/aibrowse-ocr-preview',
+      ),
+      model: 'D:/galtool/Luna/files/ocrmodel/edbc9c4eb1752a6860d6465ce760f7a0',
+    }
+  : null;
 assert(!publicComic || (!pdfFixtures && !localOcr));
+assert(!publicArt || localOcr);
 if (pdfFixtures) {
   assert(
     path.dirname(pdfFixtures) === directory &&
@@ -119,7 +120,8 @@ const pdfPayloads = pdfFixtures
     : [pdfText]
   : [];
 const ocrRequest = localOcr ? 8 + pdfPayloads.length : -1;
-const requestCount = 8 + pdfPayloads.length + Number(!!localOcr);
+const artRequest = publicArt ? ocrRequest + 1 : -1;
+const requestCount = 8 + pdfPayloads.length + Number(!!localOcr) + Number(publicArt);
 const ocrText = [
   ['Do not remove sample 17.', '请勿删除第17份样本。'],
   ['请保留第17份样本。', '请保留第17份样本。'],
@@ -131,6 +133,14 @@ const ocrSample = localOcr
       path.join(directory, 'pdf-fixtures-59fa42f2fddd4b3092f5626b151847a5/multilingual.png'),
     )
   : null;
+const artSample = publicArt
+  ? fs.readFileSync(path.join(directory, 'workspace-native-mvtcc4/public-bubble-2.png'))
+  : null;
+if (artSample)
+  assert.equal(
+    createHash('sha256').update(artSample).digest('hex'),
+    'f2c9cde5a9d2767091e794566735eb7094c59807c83c7e35c185b42464e00ff0',
+  );
 const calls = [];
 let directAudioReads = 0;
 const server = http.createServer(async (request, response) => {
@@ -196,6 +206,18 @@ const server = http.createServer(async (request, response) => {
           '<div style="position:absolute;left:37px;top:38px;width:17px;height:27px;background:black"></div>' +
           '<div style="position:absolute;left:13px;top:14px;width:5px;height:5px;background:blue"></div></div>',
       );
+    return;
+  }
+  if (artSample && request.method === 'GET' && request.url === '/fixture-art') {
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    response.end(
+      '<!doctype html><title>Public comic fixture</title><img id="public-art" src="/fixture-art.png" style="display:block;margin:40px">',
+    );
+    return;
+  }
+  if (artSample && request.method === 'GET' && request.url === '/fixture-art.png') {
+    response.writeHead(200, { 'Content-Type': 'image/png' });
+    response.end(artSample);
     return;
   }
   if (ocrSample && request.method === 'GET' && request.url === '/fixture-ocr') {
@@ -338,7 +360,15 @@ const server = http.createServer(async (request, response) => {
     assert.equal(facts.sourceLanguage, 'auto');
     assert.equal(facts.targetLanguage, 'zh-CN');
     let result;
-    if (ordinal === ocrRequest) {
+    if (ordinal === artRequest) {
+      assert.deepEqual(facts, {
+        sourceLanguage: 'auto',
+        targetLanguage: 'zh-CN',
+        paragraphs: [{ id: 'p1', text: "NO! Don't even think about it." }],
+        glossary: [],
+      });
+      result = [{ id: 'p1', text: '不！想都别想。' }];
+    } else if (ordinal === ocrRequest) {
       assert.deepEqual(facts, {
         sourceLanguage: 'auto',
         targetLanguage: 'zh-CN',
@@ -409,6 +439,7 @@ try {
     deviceScale,
     publicComic,
     publicWave,
+    publicArt,
     comicChapter,
     probeCompositor,
     pdfFixtures: !!pdfFixtures,
@@ -445,7 +476,7 @@ try {
     root,
     harness,
     'AIBROWSE_WORKSPACE_NATIVE_ROOT',
-    pdfFixtures && localOcr ? 127_000 : 75_000,
+    (pdfFixtures && localOcr) || publicArt ? 127_000 : 75_000,
   );
   const reportPath = path.join(root, 'result.json');
   const report = fs.existsSync(reportPath) ? JSON.parse(fs.readFileSync(reportPath)) : null;
@@ -507,6 +538,7 @@ try {
       ...(localOcr ? ['localOcrPreview', 'localOcrTextOnly'] : []),
       ...(publicComic ? ['publicComicViewport', 'publicComicEntirePage', 'publicComicQueue'] : []),
       ...(publicWave ? ['publicWaveImport'] : []),
+      ...(publicArt ? ['publicBubbleText', 'publicBubbleMask', 'publicBubbleToggle'] : []),
     ]) &&
     calls.length === requestCount &&
     accepted === requestCount &&

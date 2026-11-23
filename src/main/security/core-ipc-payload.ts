@@ -12,6 +12,7 @@ import {
   isRegionCropRequest,
   isRegionSelectionReference,
   isRegionTranslateRequest,
+  isRegionTextTranslateRequest,
 } from '../../shared/types/translation-region';
 import { isThemeColor } from '../../shared/theme-colors';
 import {
@@ -131,8 +132,8 @@ export function validateCoreIpcPayload(channel: string, payload: unknown): boole
     return isWorkspaceTabRequest(payload);
   if (channel === IPC.TranslationRegionCrop) return isRegionCropRequest(payload);
   if (channel === IPC.TranslationRegionRecognize) return isRegionSelectionReference(payload);
-  if (channel === IPC.TranslationRegionTranslate || channel === IPC.TranslationRegionTranslateText)
-    return isRegionTranslateRequest(payload);
+  if (channel === IPC.TranslationRegionTranslate) return isRegionTranslateRequest(payload);
+  if (channel === IPC.TranslationRegionTranslateText) return isRegionTextTranslateRequest(payload);
   if (
     channel === IPC.TranslationWorkspaceCancel ||
     channel === IPC.TranslationWorkspaceSave ||

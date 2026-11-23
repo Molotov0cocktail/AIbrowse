@@ -6,6 +6,7 @@ import type {
   VisualOcrBox,
   VisualTranslationBox,
 } from '../../../shared/types/translation-region';
+import { groupRecognizedBubble } from '../../../shared/types/translation-region';
 import { PROVIDER_KIND_OPENAI_COMPATIBLE } from '../../../shared/types/conversation';
 import { previewPoint, selectionPixels, type PreviewPoint } from './region-geometry';
 import { composeComicImage } from './comic-render';
@@ -41,6 +42,8 @@ export function RegionPicker({
   const [comic, setComic] = useState<string | null>(null);
   const [showComic, setShowComic] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [bubble, setBubble] = useState(false);
+  const groupedBubble = bubble && recognized ? groupRecognizedBubble(recognized) : null;
   const [queuedView, setQueuedView] = useState<{ page: number; translated: boolean } | null>(null);
   const start = useRef<{ point: PreviewPoint; pointer: number } | null>(null);
   const live = useRef(true);
@@ -135,6 +138,7 @@ export function RegionPicker({
     setSent(false);
     setBoxes(null);
     setRecognized(null);
+    setBubble(false);
     setNotice('');
     const discarded = await window.aibrowse.translationRegion
       .discard(preview.id)
@@ -150,7 +154,7 @@ export function RegionPicker({
     setComposing(true);
     setNotice('');
     try {
-      const rendered = await composeComicImage(crop.png, boxes);
+      const rendered = await composeComicImage(crop.png, boxes, bubble);
       if (!live.current || comicAttempt.current !== id) return;
       if (rendered) {
         setComic(rendered);
@@ -181,7 +185,7 @@ export function RegionPicker({
       !provider ||
       sent ||
       uploadingSelection.current ||
-      (recognized && (!recognized.length || recognized.length > 24))
+      (recognized && (!recognized.length || (bubble ? !groupedBubble : recognized.length > 24)))
     )
       return;
     const selectionId = crop.selectionId;
@@ -190,16 +194,16 @@ export function RegionPicker({
     setNotice(recognized ? '正在翻译识别文字…' : '正在识别选区文字…');
     const current = () => live.current && uploadingSelection.current === selectionId;
     try {
-      const send = recognized
-        ? window.aibrowse.translationRegion.translateText
-        : window.aibrowse.translationRegion.translate;
-      const reply = await send({
+      const input = {
         id: preview.id,
         selectionId,
         expectedTarget: provider.target,
         expectedModel: provider.model,
         targetLanguage,
-      });
+      };
+      const reply = recognized
+        ? await window.aibrowse.translationRegion.translateText({ ...input, bubble })
+        : await window.aibrowse.translationRegion.translate(input);
       if (!current()) return;
       if (reply.ok) {
         setBoxes(reply.boxes);
@@ -419,12 +423,25 @@ export function RegionPicker({
                   <option value="ko">韩语</option>
                 </select>
               </label>
+              {!!recognized?.length && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={bubble}
+                    disabled={uploading || sent}
+                    onChange={(event) => setBubble(event.target.checked)}
+                  />
+                  把选区内的文字作为一个气泡
+                </label>
+              )}
+              {groupedBubble && <p>合并后发送的文字：{groupedBubble.source}</p>}
               <button
                 type="button"
                 disabled={
                   uploading ||
                   sent ||
-                  (!!recognized && (!recognized.length || recognized.length > 24))
+                  (!!recognized &&
+                    (!recognized.length || (bubble ? !groupedBubble : recognized.length > 24)))
                 }
                 onClick={() => void translate()}
               >

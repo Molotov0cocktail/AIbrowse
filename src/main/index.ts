@@ -37,6 +37,7 @@ import type {
   RegionCropRequest,
   RegionSelectionReference,
   RegionTranslateRequest,
+  RegionTextTranslateRequest,
 } from '../shared/types/translation-region';
 import {
   createQualifiedScriptFeature,
@@ -2142,7 +2143,7 @@ if (!gotLock) {
       IPC.TranslationRegionTranslateText,
       (payload, isCurrent, owner) =>
         translationRegionCapture?.translate(
-          payload as RegionTranslateRequest,
+          payload as RegionTextTranslateRequest,
           owner,
           isCurrent,
           'text',

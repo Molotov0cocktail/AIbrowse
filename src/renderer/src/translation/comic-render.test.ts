@@ -57,3 +57,44 @@ it('离散黑点网纹不会被当作可擦除的原文字', () => {
   }
   expect(planComicMasks(input, [box])).toBeNull();
 });
+
+it('明确选择单一气泡时只替换缓变浅底上的相连原字', () => {
+  const input = raster();
+  const color = (x: number, y: number) => [205 + (x % 17), 230 + (y % 11), 192 + (x % 23), 255];
+  for (let y = 4; y < 28; y++) {
+    for (let x = 6; x < 42; x++) input.paint(x, y, color(x, y));
+  }
+  for (let y = 10; y <= 14; y++) input.paint(22, y, [12, 12, 12, 255]);
+  input.paint(24, 10, [12, 12, 12, 255]);
+  expect(planComicMasks(input, [box])).toBeNull();
+  const [mask] = planComicMasks(input, [box], true)!;
+  expect(mask.patch).toBeDefined();
+  const changed: [number, number][] = [];
+  for (let row = 0; row < mask.height; row++) {
+    for (let column = 0; column < mask.width; column++) {
+      const before = ((mask.y + row) * input.width + mask.x + column) * 4;
+      const after = (row * mask.width + column) * 4;
+      if (
+        mask.patch!.subarray(after, after + 4).some((value, i) => value !== input.data[before + i])
+      )
+        changed.push([mask.x + column, mask.y + row]);
+    }
+  }
+  for (let row = 10; row <= 14; row++) expect(changed).toContainEqual([22, row]);
+  expect(changed).not.toContainEqual([24, 10]);
+  expect(changed.every(([x, y]) => Math.abs(x - 22) + Math.max(10 - y, 0, y - 14) <= 2)).toBe(true);
+  input.paint(6, 6, [0, 0, 0, 255]);
+  expect(planComicMasks(input, [box], true)).toBeNull();
+});
+
+it('浅底高频纹理不会因另有相连文字而被判成可修补气泡', () => {
+  const input = raster();
+  for (let y = 4; y < 28; y++) {
+    for (let x = 6; x < 42; x++) {
+      const green = (x + y) % 2 ? 212 : 245;
+      input.paint(x, y, [green - 5, green, green - 8, 255]);
+    }
+  }
+  for (let y = 10; y <= 14; y++) input.paint(22, y, [12, 12, 12, 255]);
+  expect(planComicMasks(input, [box], true)).toBeNull();
+});

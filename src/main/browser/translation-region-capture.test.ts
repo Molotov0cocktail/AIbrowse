@@ -2,11 +2,39 @@ import { EventEmitter } from 'node:events';
 import type { NativeImage } from 'electron';
 import { expect, it, vi } from 'vitest';
 import type { UserDocumentBinding } from '../translation/document-leases';
+import { groupRecognizedBubble } from '../../shared/types/translation-region';
 import { TranslationRegionCapture } from './translation-region-capture';
 
 const id = '10000000-0000-4000-8000-000000000000';
 const tabId = '20000000-0000-4000-8000-000000000000';
 const open = () => true;
+
+it('把同次识别的有序文字合成一个气泡并保留所有识别框的外界', () => {
+  const first = { x: 8, y: 5, width: 35, height: 18, source: 'NO!', confidence: 'clear' as const };
+  const second = {
+    x: 4,
+    y: 20,
+    width: 50,
+    height: 18,
+    source: 'Do not touch.',
+    confidence: 'uncertain' as const,
+  };
+  expect(groupRecognizedBubble([first, second])).toEqual({
+    x: 4,
+    y: 5,
+    width: 50,
+    height: 33,
+    source: 'NO! Do not touch.',
+    confidence: 'uncertain',
+  });
+  expect(groupRecognizedBubble([{ ...first, source: 'x'.repeat(2049) }])).toBeNull();
+  const split = [
+    { ...first, source: "Don'" },
+    { ...first, x: 42, source: "'t" },
+  ];
+  expect(groupRecognizedBubble(split)?.source).toBe("Don't");
+  expect(groupRecognizedBubble([split[0], { ...split[1], y: 40 }])?.source).toBe("Don' 't");
+});
 
 function image(width: number, height: number, scaleFactor = 1) {
   const png = Buffer.alloc(24);

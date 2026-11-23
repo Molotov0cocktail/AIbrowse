@@ -159,7 +159,7 @@ export interface AibrowseBridge {
       input: import('./translation-region').RegionSelectionReference,
     ): Promise<import('./translation-region').RegionOcrReply>;
     translateText(
-      input: import('./translation-region').RegionTranslateRequest,
+      input: import('./translation-region').RegionTextTranslateRequest,
     ): Promise<import('./translation-region').RegionTranslateReply>;
     discard(id: string): Promise<boolean>;
     valid(id: string): Promise<boolean>;

@@ -61,6 +61,10 @@ export interface RegionTranslateRequest extends RegionSelectionReference {
   targetLanguage: string;
 }
 
+export interface RegionTextTranslateRequest extends RegionTranslateRequest {
+  bubble: boolean;
+}
+
 export interface VisualTranslationBox extends PixelSelection {
   source: string;
   target: string;
@@ -68,6 +72,42 @@ export interface VisualTranslationBox extends PixelSelection {
 }
 
 export type VisualOcrBox = Omit<VisualTranslationBox, 'target'>;
+
+export function groupRecognizedBubble(boxes: readonly VisualOcrBox[]): VisualOcrBox | null {
+  if (!boxes.length || boxes.length > 128) return null;
+  let source = boxes[0].source;
+  for (let i = 1; i < boxes.length; i++) {
+    const previous = boxes[i - 1];
+    const next = boxes[i];
+    const overlap =
+      Math.min(previous.y + previous.height, next.y + next.height) - Math.max(previous.y, next.y);
+    const gap = next.x - previous.x - previous.width;
+    const height = Math.min(previous.height, next.height);
+    const suffix = next.source.match(/^['’](t|s|re|ve|ll|d|m)\b/iu);
+    const contraction =
+      !!suffix &&
+      /[a-zA-Z]['’]?$/u.test(previous.source) &&
+      overlap >= height / 2 &&
+      Math.abs(gap) <= height / 2;
+    source += contraction
+      ? /['’]$/u.test(previous.source)
+        ? next.source.slice(1)
+        : next.source
+      : ' ' + next.source;
+    if (source.length > 2048) return null;
+  }
+  if (source.length > 2048) return null;
+  const x = Math.min(...boxes.map((part) => part.x));
+  const y = Math.min(...boxes.map((part) => part.y));
+  return {
+    x,
+    y,
+    width: Math.max(...boxes.map((part) => part.x + part.width)) - x,
+    height: Math.max(...boxes.map((part) => part.y + part.height)) - y,
+    source,
+    confidence: boxes.every((part) => part.confidence === 'clear') ? 'clear' : 'uncertain',
+  };
+}
 export type RegionOcrReply =
   | { ok: true; boxes: readonly VisualOcrBox[] }
   | { ok: false; code: 'expired' | 'busy' | 'timeout' | 'unavailable' };
@@ -84,14 +124,10 @@ export type RegionTranslateReply =
       code: 'expired' | 'busy' | 'target-changed' | 'unconfigured' | 'service' | 'timeout';
     };
 
+const translationKeys = ['id', 'selectionId', 'expectedTarget', 'expectedModel', 'targetLanguage'];
+
 export function isRegionTranslateRequest(value: unknown): value is RegionTranslateRequest {
-  const record = closedRegionRecord(value, [
-    'id',
-    'selectionId',
-    'expectedTarget',
-    'expectedModel',
-    'targetLanguage',
-  ]);
+  const record = closedRegionRecord(value, translationKeys);
   return (
     !!record &&
     isWorkspaceId(record.id) &&
@@ -106,6 +142,13 @@ export function isRegionTranslateRequest(value: unknown): value is RegionTransla
     /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8}){0,2}$/.test(record.targetLanguage) &&
     record.targetLanguage !== 'auto'
   );
+}
+
+export function isRegionTextTranslateRequest(value: unknown): value is RegionTextTranslateRequest {
+  const record = closedRegionRecord(value, [...translationKeys, 'bubble']);
+  if (!record) return false;
+  const { bubble, ...translation } = record;
+  return typeof bubble === 'boolean' && isRegionTranslateRequest(translation);
 }
 
 export function isRegionCropRequest(value: unknown): value is RegionCropRequest {

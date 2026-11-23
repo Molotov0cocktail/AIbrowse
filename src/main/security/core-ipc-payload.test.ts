@@ -57,6 +57,22 @@ it('图像发送仅接受裁片身份、显示目标和语言，拒绝外传额�
     targetLanguage: 'zh-CN',
   };
   expect(validateCoreIpcPayload(IPC.TranslationRegionTranslate, request)).toBe(true);
+  expect(
+    validateCoreIpcPayload(IPC.TranslationRegionTranslateText, { ...request, bubble: true }),
+  ).toBe(true);
+  expect(
+    validateCoreIpcPayload(IPC.TranslationRegionTranslateText, { ...request, bubble: 1 }),
+  ).toBe(false);
+  expect(
+    validateCoreIpcPayload(IPC.TranslationRegionTranslateText, {
+      ...request,
+      bubble: true,
+      text: '替换文字',
+    }),
+  ).toBe(false);
+  expect(validateCoreIpcPayload(IPC.TranslationRegionTranslate, { ...request, bubble: true })).toBe(
+    false,
+  );
   for (const extra of [
     { image: 'whole screenshot' },
     { path: 'z' },

@@ -6,9 +6,11 @@ import { comicSourceScript, comicSourceWorldId } from './comic-site-source';
 import { qualifiedComicChapter } from '../../shared/translation-comic-site';
 import {
   translationRegionLimits as limits,
+  groupRecognizedBubble,
   type RegionCropRequest,
   type RegionCropReply,
   type RegionTranslateRequest,
+  type RegionTextTranslateRequest,
   type RegionTranslateReply,
   type RegionImage,
   type RegionImageReply,
@@ -350,7 +352,7 @@ export class TranslationRegionCapture {
   }
 
   async translate(
-    input: RegionTranslateRequest,
+    input: RegionTranslateRequest | RegionTextTranslateRequest,
     owner: string,
     isCurrent: () => boolean,
     mode: 'image' | 'text' = 'image',
@@ -358,10 +360,14 @@ export class TranslationRegionCapture {
     const session = this.current(input.id, owner, isCurrent);
     const selected = session?.selected;
     const png = selected?.png;
-    const text = selected?.recognized;
+    let text = selected?.recognized;
     if (!session || !selected || selected.id !== input.selectionId || !png)
       return { ok: false, code: 'expired' };
     if (this.sending) return { ok: false, code: 'busy' };
+    if (mode === 'text' && 'bubble' in input && input.bubble && text) {
+      const grouped = groupRecognizedBubble(text);
+      text = grouped ? [grouped] : undefined;
+    }
     if (mode === 'text' && (!text?.length || text.length > 24))
       return { ok: false, code: 'service' };
     const vision = this.resolveVision();
