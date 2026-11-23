@@ -6,7 +6,7 @@ import { constants, freemem, setPriority } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { projectTranscription, type TranscribeAudio } from './audio-transcription';
+import { audioEndMs, projectTranscription, type TranscribeAudio } from './audio-transcription';
 import { isLocalEnginePath, isUnlinkedEnginePath } from './local-engine-path';
 
 const runtime = [
@@ -118,6 +118,14 @@ export function projectWhisperOutput(
     const match = line.match(/^\[([^\]]+) --> ([^\]]+)\]\s+(\S.*)$/u);
     if (!match || segments.length >= 512) return null;
     segments.push({ start: seconds(match[1]), end: seconds(match[2]), text: match[3].trim() });
+  }
+  const last = segments.at(-1);
+  if (last && last.start < durationSeconds && last.end > durationSeconds) {
+    const reportedEndMs = Math.round(last.end * 1000);
+    // The pinned CLI reports centiseconds and can place the final endpoint past PCM EOF.
+    if (reportedEndMs % 10 === 0 && reportedEndMs - audioEndMs(durationSeconds) <= 100) {
+      last.end = durationSeconds;
+    }
   }
   return projectTranscription(
     { segments, text: segments.map(({ text }) => text).join(' ') },

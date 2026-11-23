@@ -75,6 +75,36 @@ it('本机标准输出只接收闭合时轴，拒绝启动日志、异常时间�
     expect(projectWhisperOutput(line, 2)).toBeNull();
 });
 
+it('本机最终字幕的轻微结束越界收紧到真实PCM末端', () => {
+  expect(projectWhisperOutput('[00:00:00.000 --> 00:00:08.000] Last line.', 7.92)).toEqual({
+    cues: [{ startMs: 0, endMs: 7920, text: 'Last line.' }],
+  });
+  expect(projectWhisperOutput('[00:00:00.000 --> 00:00:08.020] Last line.', 7.92)).toEqual({
+    cues: [{ startMs: 0, endMs: 7920, text: 'Last line.' }],
+  });
+});
+
+it('拒绝本机跨界过大的字幕、完全在末端外的字幕和非最后一项越界', () => {
+  expect(projectWhisperOutput('[00:00:00.000 --> 00:00:08.030] Late.', 7.92)).toBeNull();
+  expect(
+    projectWhisperOutput('[00:00:00.000 --> 00:00:08.001] Non-native ticks.', 7.92),
+  ).toBeNull();
+  expect(projectWhisperOutput('[00:00:07.930 --> 00:00:08.000] Outside.', 7.92)).toBeNull();
+  expect(projectWhisperOutput('[00:00:07.920 --> 00:00:08.000] Empty.', 7.92)).toBeNull();
+  expect(
+    projectWhisperOutput(
+      '[00:00:00.000 --> 00:00:08.000] First.\n[00:00:07.300 --> 00:00:07.800] Second.',
+      7.92,
+    ),
+  ).toBeNull();
+  expect(
+    projectTranscription(
+      { segments: [{ start: 0, end: 8, text: 'Online result.' }], text: 'Online result.' },
+      7.92,
+    ),
+  ).toBeNull();
+});
+
 it('连续本机音频每块最多240秒，线上保持原分块，30分钟仍可完整处理', () => {
   const bytes = wave(465.25);
   new Uint8Array(bytes, 56).fill(1);
