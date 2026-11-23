@@ -48,10 +48,26 @@ async function main(): Promise<void> {
     'src/main/sources/db/sqlite-driver.ts',
   ])
     before[file] = sha(join(repository, file));
+  const configFile = join(repository, 'tools/data-qualification/performance-check/config.ts');
+  const configuration = await bundle({
+    absWorkingDir: repository,
+    entryPoints: [configFile],
+    bundle: true,
+    platform: 'node',
+    packages: 'external',
+    target: 'node24',
+    metafile: true,
+    write: false,
+  });
+  for (const input of Object.keys(configuration.metafile.inputs)) {
+    const path = resolve(repository, input);
+    if (!path.startsWith(`${repository}\\`)) throw new Error('构建配置包含仓库外来源');
+    before[relative(repository, path).replaceAll('\\', '/')] = sha(path);
+  }
   process.env['AIBROWSE_PERFORMANCE_BUILD'] = scope;
   try {
     await electronBuild({
-      configFile: join(repository, 'tools/data-qualification/performance-check/config.ts'),
+      configFile,
       mode: 'production',
       envFile: false,
     });

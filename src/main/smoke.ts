@@ -769,6 +769,7 @@ const COOKIE_VALUE = 'persist-ok';
 
 interface ControlledPages {
   simpleUrl: string;
+  thinUrl: string;
   iframeUrl: string;
   hostileUrl: string;
   longUrl: string;
@@ -819,6 +820,11 @@ async function startControlledPages(): Promise<ControlledPages> {
     if (req.url === '/simple') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
       res.end(SIMPLE_HTML);
+      return;
+    }
+    if (req.url === '/thin') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.end('<!doctype html><title>空白网页夹具</title><body></body>');
       return;
     }
     if (req.url !== undefined && req.url.startsWith('/search-results')) {
@@ -969,6 +975,7 @@ async function startControlledPages(): Promise<ControlledPages> {
   };
   return {
     simpleUrl: `${base}/simple`,
+    thinUrl: `${base}/thin`,
     iframeUrl: `${base}/iframe`,
     hostileUrl: `${base}/hostile`,
     longUrl: `${base}/long`,
@@ -2763,6 +2770,8 @@ export async function runAiUiScenarios(
     const pages = await startControlledPages();
     try {
       // —— 矩阵 9（开）：面板开 → 活动 view bounds.width 收缩 380（§11.2） ——
+      await typeIntoAddressBar(uiWc, pages.thinUrl);
+      await waitActiveUrl(pages.thinUrl, '矩阵 9：受控网页未就绪');
       matrix9BoundsObservation = createBoundsObservation({
         ipc: ipcMain as unknown as BoundsIpcSource,
         channel: IPC.UiContentBounds,
@@ -2793,7 +2802,7 @@ export async function runAiUiScenarios(
 
       await qualifyContextPreviewLoading(controller, uiWindow);
 
-      // —— 矩阵 5：薄快照（空白页正文稀薄 → thin 徽标提示 + 提问正常） ——
+      // Matrix 5 uses an empty HTTP document to exercise preview from the normal browsing view.
       await waitForUiText(
         uiWc,
         '.ai-context-label',
@@ -2824,7 +2833,7 @@ export async function runAiUiScenarios(
       );
       const lastUser5 = lastRequestUser();
       assert(lastUser5.includes('空白页的问题'), '矩阵 5 请求应含问题原文');
-      assert(lastUser5.includes('about:blank'), '矩阵 5 请求 web 块应带空白页 url');
+      assert(lastUser5.includes(pages.thinUrl), '矩阵 5 请求 web 块应带受控空白网页地址');
       assert(lastUser5.includes('UNTRUSTED_WEB_CONTENT'), '矩阵 5 thin 仍发送（块内仅身份信息）');
       const session5Id = await currentUiSessionId(uiWc);
       assert(
@@ -3158,6 +3167,8 @@ export async function runAiUiScenarios(
           5000,
           '矩阵 9：新建标签页后应有 2 个标签页',
         );
+        await typeIntoAddressBar(uiWc, pages.simpleUrl);
+        await waitActiveUrl(pages.simpleUrl, '矩阵 9：第二个标签页的受控网页未就绪');
         await waitForMatrix9Bounds(
           (bounds) =>
             bounds !== null &&
@@ -3298,7 +3309,9 @@ export async function runAiUiScenarios(
           'undefined',
         '矩阵 10：不得存在 get 读回方法',
       );
-      await clickUi(uiWc, '.ai-settings-close');
+      await clickUi(uiWc, '.settings-page .workspace-page-back');
+      await clickUi(uiWc, 'button[aria-label="AI 侧栏"]');
+      await waitForUiText(uiWc, '.ai-panel-title', 'AI 共读助手', 5000, '矩阵 10：未返回 AI 面板');
       logInfo('smoke', 'AI 共读 UI 矩阵 10 通过（Key 密文落盘 + DOM/日志零暴露 + 无读回通道）');
 
       // —— 矩阵 11：Prompt Injection 结构断言（敌对页提问）——system 恒等 / 单块闭合 /

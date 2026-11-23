@@ -1,7 +1,9 @@
 param(
   [Parameter(Mandatory = $true)][string]$ScopeId,
   [Parameter(Mandatory = $true)][ValidateSet('baseline', 'candidate', 'feasibility', 'long', 'fixed-long', 'turnover')][string]$Mode,
-  [string]$BaselineScopeId = ''
+  [string]$BaselineScopeId = '',
+  [string]$CurrentCandidateScopeId = '',
+  [string]$CurrentCandidateOracleSha256 = ''
 )
 $ErrorActionPreference = 'Stop'
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
@@ -17,6 +19,11 @@ function VerifyBinding([string]$Path, [string]$Expected, [string]$Label) {
   if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or (Hash $Path) -ne $Expected) { throw "$Label binding changed" }
 }
 $supplementModes = @('fixed-long', 'turnover')
+$currentSupplement = $CurrentCandidateScopeId -ne '' -or $CurrentCandidateOracleSha256 -ne ''
+if ($currentSupplement -and ($Mode -notin $supplementModes -or
+    $CurrentCandidateScopeId -cnotmatch '^performance-check-[a-f0-9]{32}$' -or
+    $CurrentCandidateScopeId -ceq $ScopeId -or $CurrentCandidateScopeId -ceq $BaselineScopeId -or
+    $CurrentCandidateOracleSha256 -cnotmatch '^[a-f0-9]{64}$')) { throw 'current performance scope binding invalid' }
 $approvedBaselineScopeId = 'performance-check-c8e3852d7c5e4e54b92b171652ba6f48'
 $approvedBaselineOracleSha256 = 'bd04e914df32a4661f2ba54216767ac4a1821278f4c0334ee3ed3bd9d49ad0ba'
 $approvedBaselineBuildSha256 = '3b4b4ab8f2dbf21abb7ee751fe22bba747d72de8300a2e8a1c13f6d7850d3a99'
@@ -79,7 +86,21 @@ if ($null -ne $baseline) { $control.baseline = $baseline }
 $baselineApplicabilityBinding = $null
 $fixedSourceManifestBinding = $null
 $baselineBuildBinding = $null
-if ($Mode -in $supplementModes) {
+$currentBindings = @()
+if ($currentSupplement) {
+  $candidateDirectory = Join-Path $repository "log/stage7-e4/$CurrentCandidateScopeId"
+  $candidateOracle = Join-Path $candidateDirectory 'oracle.json'
+  $candidateBuild = Join-Path $candidateDirectory 'build.json'
+  VerifyBinding $candidateOracle $CurrentCandidateOracleSha256 'current short candidate oracle'
+  $candidateBuildHash = Hash $candidateBuild
+  $control.currentCandidate = [ordered]@{
+    scopeId = $CurrentCandidateScopeId
+    oracleSha256 = $CurrentCandidateOracleSha256
+    buildSha256 = $candidateBuildHash
+  }
+  $currentBindings += ,@($candidateOracle, $CurrentCandidateOracleSha256, 'current short candidate oracle')
+  $currentBindings += ,@($candidateBuild, $candidateBuildHash, 'current short candidate build')
+} elseif ($Mode -in $supplementModes) {
   if ($BaselineScopeId -ne $approvedBaselineScopeId -or $baseline.sha256 -ne $approvedBaselineOracleSha256) { throw 'supplement baseline is not the approved fixed baseline' }
   if (-not (Test-Path -LiteralPath $applicabilityPath -PathType Leaf)) { throw 'supplement independent applicability report missing' }
   $applicabilityInfo = Get-Item -LiteralPath $applicabilityPath -Force
@@ -176,6 +197,8 @@ $bindings += ,@($oraclePath, [string]$build.toolArtifacts.'oracle.cjs', 'oracle'
 $bindings += ,@($seedPath, [string]$build.toolArtifacts.'seed.cjs', 'seed')
 $bindings += ,@([string]$build.electron.path, [string]$build.electron.sha256, 'Electron')
 $bindings += ,@($controlPath, (Hash $controlPath), 'control')
+$bindings += ,@($buildPath, (Hash $buildPath), 'current build')
+foreach ($binding in $currentBindings) { $bindings += ,$binding }
 if ($null -ne $baselineBinding) { $bindings += ,$baselineBinding }
 if ($null -ne $baselineApplicabilityBinding) { $bindings += ,$baselineApplicabilityBinding }
 if ($null -ne $fixedSourceManifestBinding) { $bindings += ,$fixedSourceManifestBinding }
@@ -196,6 +219,10 @@ try {
     $held.Add([IO.File]::Open($binding[0], [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::Read))
   }
   try {
+    if ($currentSupplement) {
+      & (Get-Command node.exe -ErrorAction Stop).Source $oraclePath $scope --preflight-current
+      if ($LASTEXITCODE -ne 0) { throw 'current performance reference preflight failed' }
+    }
     & (Get-Command node.exe -ErrorAction Stop).Source $seedPath $scope
     if ($LASTEXITCODE -ne 0) { throw "performance seed failed: $LASTEXITCODE" }
     $setupRunId = [Guid]::NewGuid().ToString('N')

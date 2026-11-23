@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join, resolve } from 'node:path';
 import {
   fixedIdentityTreeGrowth,
   fixedTopologyGrowth,
@@ -17,6 +18,8 @@ type JsonObject = Record<string, unknown>;
 const scope = resolve(process.argv[2] ?? '');
 if (!/^performance-check-[a-f0-9]{32}$/u.test(scope.split(/[\\/]/u).at(-1) ?? ''))
   throw new Error('scope无效');
+const preflight = process.argv[3] === '--preflight-current';
+if (process.argv.length !== (preflight ? 4 : 3)) throw new Error('性能判定参数无效');
 
 function object(value: unknown, label: string): JsonObject {
   if (value === null || typeof value !== 'object' || Array.isArray(value))
@@ -56,8 +59,6 @@ function checkedSamples(value: unknown, label: string, count: number, absolute: 
 }
 
 function buildBinding(): JsonObject {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { createHash } = require('node:crypto') as typeof import('node:crypto');
   const build = read('build.json', 4 * 1024 * 1024);
   const sources = object(build.sources, '构建来源');
   const workloadFiles = Object.entries(sources)
@@ -83,6 +84,94 @@ function buildBinding(): JsonObject {
 
 function sameBinding(left: JsonObject, right: JsonObject): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function sameDigests(left: JsonObject, right: JsonObject): boolean {
+  return (
+    Object.keys(left).length === Object.keys(right).length &&
+    Object.entries(left).every(
+      ([name, value]) =>
+        typeof value === 'string' &&
+        /^[a-f0-9]{64}$/u.test(value) &&
+        Object.hasOwn(right, name) &&
+        right[name] === value,
+    )
+  );
+}
+
+function readCurrentEvidence(path: string, digest: unknown, maximum: number): JsonObject {
+  if (!/^[a-f0-9]{64}$/u.test(String(digest))) throw new Error('当前性能原件摘要无效');
+  const member = lstatSync(path);
+  if (!member.isFile() || member.size < 2 || member.size > maximum)
+    throw new Error('当前性能原件不是有界普通文件');
+  const bytes = readFileSync(path);
+  if (
+    bytes.length < 2 ||
+    bytes.length > maximum ||
+    createHash('sha256').update(bytes).digest('hex') !== digest
+  )
+    throw new Error('当前性能原件与已冻结摘要不符');
+  return object(JSON.parse(bytes.toString('utf8')) as unknown, '当前性能原件');
+}
+
+function validateCurrentCandidateReference(
+  control: JsonObject,
+  baseline: JsonObject,
+  baselineReport: JsonObject,
+  currentBinding: JsonObject,
+): void {
+  const selected = object(control.currentCandidate, '当前候选引用');
+  const shortScopeId = selected.scopeId;
+  if (
+    typeof shortScopeId !== 'string' ||
+    !/^performance-check-[a-f0-9]{32}$/u.test(shortScopeId) ||
+    shortScopeId === basename(scope) ||
+    shortScopeId === baseline.scopeId
+  )
+    throw new Error('当前短性能候选身份无效');
+  const shortScope = join(dirname(scope), shortScopeId);
+  const shortBuild = readCurrentEvidence(
+    join(shortScope, 'build.json'),
+    selected.buildSha256,
+    4 * 1024 * 1024,
+  );
+  const shortOracle = readCurrentEvidence(
+    join(shortScope, 'oracle.json'),
+    selected.oracleSha256,
+    64 * 1024,
+  );
+  const currentBuild = read('build.json', 4 * 1024 * 1024);
+  if (
+    shortOracle.verdict !== 'PASS' ||
+    shortOracle.mode !== 'candidate' ||
+    shortOracle.referenceScopeId !== baseline.scopeId ||
+    shortOracle.buildSha256 !== selected.buildSha256 ||
+    !sameBinding(
+      object(shortOracle.appliedThresholds, '短性能已用门'),
+      object(baselineReport.thresholds, '短基线门'),
+    ) ||
+    !sameBinding(object(shortOracle.buildBinding, '短候选工作负载'), currentBinding) ||
+    !sameBinding(object(baselineReport.buildBinding, '基线工作负载'), currentBinding) ||
+    shortBuild.scopeId !== shortScopeId ||
+    currentBuild.scopeId !== basename(scope) ||
+    !sameDigests(
+      object(shortBuild.sources, '短候选来源'),
+      object(currentBuild.sources, '长候选来源'),
+    ) ||
+    !sameDigests(
+      object(shortBuild.artifacts, '短候选制品'),
+      object(currentBuild.artifacts, '长候选制品'),
+    ) ||
+    !sameDigests(
+      object(shortBuild.toolArtifacts, '短候选工具'),
+      object(currentBuild.toolArtifacts, '长候选工具'),
+    ) ||
+    !sameBinding(
+      object(shortBuild.electron, '短候选运行时'),
+      object(currentBuild.electron, '长候选运行时'),
+    )
+  )
+    throw new Error('长性能复验与已通过的短候选不匹配');
 }
 
 const SUPPLEMENT_BASELINE_SCOPE = 'performance-check-c8e3852d7c5e4e54b92b171652ba6f48';
@@ -460,6 +549,9 @@ function baselineOracle(): JsonObject {
     fixture,
     externalProvider,
     buildBinding: buildBinding(),
+    buildSha256: createHash('sha256')
+      .update(readFileSync(join(scope, 'build.json')))
+      .digest('hex'),
   };
 }
 
@@ -479,12 +571,16 @@ function referenceThresholds(control: JsonObject): {
     throw new Error('baseline报告无效');
   const currentBinding = buildBinding();
   if (['fixed-long', 'turnover'].includes(String(control.mode))) {
-    if (
-      baseline.scopeId !== SUPPLEMENT_BASELINE_SCOPE ||
-      baseline.sha256 !== SUPPLEMENT_BASELINE_SHA
-    )
-      throw new Error('补验baseline不是固定已批准原件');
-    validateSupplementBaselineApplicability(control, baselineReport, currentBinding);
+    if (control.currentCandidate !== undefined) {
+      validateCurrentCandidateReference(control, baseline, baselineReport, currentBinding);
+    } else {
+      if (
+        baseline.scopeId !== SUPPLEMENT_BASELINE_SCOPE ||
+        baseline.sha256 !== SUPPLEMENT_BASELINE_SHA
+      )
+        throw new Error('补验baseline不是固定已批准原件');
+      validateSupplementBaselineApplicability(control, baselineReport, currentBinding);
+    }
   } else if (
     !sameBinding(object(baselineReport.buildBinding, 'baseline构建绑定'), currentBinding)
   ) {
@@ -507,7 +603,15 @@ try {
     ].includes(String(control.externalProviderStatus))
   )
     throw new Error('control版本或Provider状态无效');
-  if (control.mode === 'baseline') {
+  if (preflight) {
+    if (
+      !['fixed-long', 'turnover'].includes(String(control.mode)) ||
+      control.currentCandidate === undefined
+    )
+      throw new Error('当前长时性能预检控制无效');
+    referenceThresholds(control);
+    report = { version: 1, verdict: 'BOUND', actual: false };
+  } else if (control.mode === 'baseline') {
     report = baselineOracle();
   } else if (control.mode === 'candidate') {
     const observed = baselineOracle();
@@ -1019,5 +1123,6 @@ try {
   };
   process.exitCode = 1;
 }
-writeFileSync(join(scope, 'oracle.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
+if (!preflight)
+  writeFileSync(join(scope, 'oracle.json'), JSON.stringify(report, null, 2), { flag: 'wx' });
 console.log(JSON.stringify(report));
