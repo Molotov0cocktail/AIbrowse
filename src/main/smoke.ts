@@ -10476,6 +10476,8 @@ export async function runSmokeScenario(
         const target = document.querySelector('input[type=button]');
         const other = document.querySelector('button');
         if (!target || !other) throw new Error('hostile fixture controls missing');
+        target.setAttribute('aria-expanded', 'false');
+        other.setAttribute('aria-expanded', 'false');
         other.setAttribute('data-aibrowse-el', ${JSON.stringify(boundButton.id.slice(3))});
         target.removeAttribute('data-aibrowse-el');
         target.addEventListener('click', () => { document.body.dataset.clicked = 'target'; });
@@ -10484,7 +10486,7 @@ export async function runSmokeScenario(
       const click = await controller.clickElement(
         hostileTab.id,
         boundButton.id,
-        'button',
+        'expand',
         hostileSnap.meta.documentId,
       );
       assert(

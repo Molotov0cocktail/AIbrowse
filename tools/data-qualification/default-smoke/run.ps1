@@ -170,7 +170,7 @@ try {
     if ($budget -le 0) { throw '应用启动未保留30秒读回与最终收口预算' }
     $step.budgetMs=$budget; $launchReceipt.budgetMs=$budget; $step.phase='application'
     $callback=[Action[uint32,long]] { param($childProcessId,$createdFileTime) $launchReceipt.pid=$childProcessId; $launchReceipt.created=$createdFileTime; [AIbrowse.ReleaseProfile.JobProcess]::AssertContains($stepId,$childProcessId) }
-    $exe=if($Variant -eq 'dev'){$node}else{$electron}; $arguments=if($Variant -eq 'dev'){@('--import',([Uri]::new($scopeTool).AbsoluteUri),$cli,'dev')}else{@('.')}; $directory=if($Variant -eq 'dev'){$repository}else{$appRoot}
+    $exe=if($Variant -eq 'dev'){$node}else{$electron}; $arguments=if($Variant -eq 'dev'){@('--dns-result-order=ipv4first','--import',([Uri]::new($scopeTool).AbsoluteUri),$cli,'dev')}else{@('.')}; $directory=if($Variant -eq 'dev'){$repository}else{$appRoot}
     $phaseClock=[Diagnostics.Stopwatch]::StartNew()
     try { $step.exitCode=[AIbrowse.ReleaseProfile.JobProcess]::Execute($exe,$arguments,$directory,$stepId,$budget,$callback); $step.jobZero=$true } catch { if (Add-ZeroCredit $phaseClock.ElapsedMilliseconds $budget $_.Exception.Message) { $step.jobZero=$true }; throw }
     [Environment]::SetEnvironmentVariable('AIBROWSE_DEFAULT_REQUEST',[NullString]::Value,'Process')

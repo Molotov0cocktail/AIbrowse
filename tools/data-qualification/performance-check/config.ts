@@ -32,7 +32,8 @@ export default defineConfig((env) => {
         }
         return null;
       },
-      generateBundle(_options, bundle) {
+      // Isolated preload entries use nested no-write builds. Bind their inputs at the outer output.
+      writeBundle(_options, bundle) {
         writeFileSync(
           join(scope, `${part}-modules.json`),
           JSON.stringify({
