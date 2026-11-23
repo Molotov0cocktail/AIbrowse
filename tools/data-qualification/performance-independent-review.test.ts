@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import vm from 'node:vm';
@@ -143,6 +144,7 @@ function evaluateOracle(
     Buffer,
     require: (name: string) => {
       if (name === './metric-oracle') return metrics;
+      if (name === 'node:crypto') return { createHash };
       if (name === 'node:path')
         return { join: (...parts: string[]) => parts.join('/'), resolve: (path: string) => path };
       if (name === 'node:fs')
