@@ -4,10 +4,12 @@ param(
   [string]$BaselineScopeId = '',
   [string]$CurrentCandidateScopeId = '',
   [string]$CurrentCandidateOracleSha256 = '',
-  [switch]$ActivationDiagnostic
+  [switch]$ActivationDiagnostic,
+  [switch]$SnapshotPhasesDiagnostic
 )
 $ErrorActionPreference = 'Stop'
-if ($ActivationDiagnostic -and $Mode -ne 'feasibility') { throw '激活诊断仅允许独立短场' }
+if (($ActivationDiagnostic -and $SnapshotPhasesDiagnostic) -or
+    (($ActivationDiagnostic -or $SnapshotPhasesDiagnostic) -and $Mode -ne 'feasibility')) { throw '诊断仅允许独立短场' }
 $repository = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 if ($ScopeId -notmatch '^performance-check-[a-f0-9]{32}$') { throw 'scope id invalid' }
 $scope = Join-Path $repository "log/stage7-e4/$ScopeId"
@@ -86,6 +88,7 @@ $control = [ordered]@{
 }
 if ($null -ne $baseline) { $control.baseline = $baseline }
 if ($ActivationDiagnostic) { $control.activationDiagnostic = $true }
+if ($SnapshotPhasesDiagnostic) { $control.snapshotPhasesDiagnostic = $true }
 $baselineApplicabilityBinding = $null
 $fixedSourceManifestBinding = $null
 $baselineBuildBinding = $null

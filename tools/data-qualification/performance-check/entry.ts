@@ -13,6 +13,7 @@ interface Control {
   version: 1;
   mode: 'baseline' | 'candidate' | 'feasibility' | 'long' | 'fixed-long' | 'turnover';
   activationDiagnostic?: true;
+  snapshotPhasesDiagnostic?: true;
   durationMs: number;
   deadlineEpochMs: number;
   externalProviderStatus:
@@ -35,6 +36,10 @@ if (
   (control.mode === 'turnover' && control.durationMs !== 1_080_000) ||
   (control.activationDiagnostic !== undefined &&
     (control.activationDiagnostic !== true || control.mode !== 'feasibility')) ||
+  (control.snapshotPhasesDiagnostic !== undefined &&
+    (control.snapshotPhasesDiagnostic !== true ||
+      control.mode !== 'feasibility' ||
+      control.activationDiagnostic !== undefined)) ||
   ![
     'not-run-credential-file-missing',
     'not-run-credential-file-present-has-key-not-checked',
@@ -42,6 +47,8 @@ if (
 )
   throw new Error('control无效');
 const setupMode = process.argv.at(-1) === 'setup';
+const snapshotPhasesDiagnostic = control.snapshotPhasesDiagnostic === true;
+const capturedCollectors = new Map<number, { source: string; token: string }>();
 const baselineMatch = process.argv.at(-1)?.match(/^baseline-([0-6])$/u) ?? null;
 const baselineIteration = baselineMatch === null ? null : Number(baselineMatch[1]);
 if (!setupMode && ['baseline', 'candidate'].includes(control.mode) !== (baselineIteration !== null))
@@ -314,6 +321,42 @@ function rendererWorkingSet(pid: number): number {
   return memory;
 }
 
+async function measureCollectorOnly(
+  binding: RendererBinding,
+  expected: TabExpectation,
+): Promise<number> {
+  const contents = electronWebContents.fromId(binding.webContentsId);
+  const expectedUrl = `${base}/page/${expected.pageIndex}?g=${expected.generation}`;
+  const captured = capturedCollectors.get(binding.webContentsId);
+  need(
+    contents &&
+      !contents.isDestroyed() &&
+      contents.getURL() === expectedUrl &&
+      contents.getOSProcessId() === binding.rendererPid &&
+      captured !== undefined,
+    '采集诊断失去原合成文档或源码',
+  );
+  const canary = JSON.stringify(`⟦PERF_TAB:${expected.pageIndex}:${expected.generation}⟧`);
+  const token = JSON.stringify(captured.token);
+  // Exercise exactly the collector observed in the ordinary product, with a scalar return.
+  const probe = `(() => {
+    const binding = globalThis.__aibrowseDocumentBinding;
+    if (binding?.document !== document || binding.token !== ${token}) return false;
+    const result = ${captured.source};
+    return result.token === ${token} &&
+      result.snapshot?.ok === true && result.snapshot.visibleText?.includes(${canary}) === true;
+  })()`;
+  const begin = performance.now();
+  const recognized: unknown = await contents.executeJavaScriptInIsolatedWorld(
+    1001,
+    [{ code: probe }],
+    false,
+  );
+  const duration = performance.now() - begin;
+  need(recognized === true && duration <= 5_000, '采集诊断夹具哨兵或时间无效');
+  return duration;
+}
+
 async function measureActivationPhases(
   tabId: string,
   expected: TabExpectation,
@@ -321,7 +364,13 @@ async function measureActivationPhases(
   sequence: number,
 ) {
   const slot = sequence % 10;
-  const takeSnapshot = (slot + Math.floor(sequence / 10)) % 2 === 0;
+  const order = slot + Math.floor(sequence / 10);
+  const phase = snapshotPhasesDiagnostic
+    ? (['idle', 'snapshot', 'collect-only'] as const)[order % 3]!
+    : order % 2 === 0
+      ? 'snapshot'
+      : 'idle';
+  const takeSnapshot = phase === 'snapshot';
   const beforeKiB = rendererWorkingSet(binding.rendererPid);
   const started = performance.now();
   need(
@@ -332,6 +381,8 @@ async function measureActivationPhases(
   await sleep(500);
   const activatedKiB = rendererWorkingSet(binding.rendererPid);
   if (takeSnapshot) await measureSnapshot(tabId, expected);
+  const collectOnlyMs =
+    phase === 'collect-only' ? await measureCollectorOnly(binding, expected) : null;
   await sleep(500);
   const settledKiB = rendererWorkingSet(binding.rendererPid);
   const observed = bindExclusiveRenderer(tabId, expected);
@@ -345,6 +396,7 @@ async function measureActivationPhases(
     settledKiB,
     activationMs,
     snapshotMs: takeSnapshot ? snapshots.at(-1)!.latencyMs : null,
+    ...(snapshotPhasesDiagnostic ? { phase, collectOnlyMs } : {}),
   };
 }
 async function waitForRendererRetirement(binding: RendererBinding): Promise<void> {
@@ -618,7 +670,14 @@ async function runSteady(): Promise<void> {
     '10 Tab ready',
   );
   for (const tabId of tabIds) await measureSnapshot(tabId, tabExpectations.get(tabId));
-  const activationDiagnostic = control.activationDiagnostic === true;
+  const activationDiagnostic = control.activationDiagnostic === true || snapshotPhasesDiagnostic;
+  const diagnosticInteractions = snapshotPhasesDiagnostic ? 30 : 20;
+  if (snapshotPhasesDiagnostic)
+    need(
+      capturedCollectors.size === 10 &&
+        new Set([...capturedCollectors.values()].map(({ source }) => source)).size === 1,
+      '普通产品的十个隔离采集源码不一致',
+    );
   const activationPhases: Array<Awaited<ReturnType<typeof measureActivationPhases>>> = [];
   const initialRendererBindings =
     control.mode === 'fixed-long' || control.mode === 'turnover' || activationDiagnostic
@@ -626,7 +685,8 @@ async function runSteady(): Promise<void> {
       : [];
   const workloadStart = performance.now();
   let nextResource = workloadStart;
-  let nextInteraction = workloadStart + (activationDiagnostic ? 30_000 : 60_000);
+  let nextInteraction =
+    workloadStart + (snapshotPhasesDiagnostic ? 20_000 : activationDiagnostic ? 30_000 : 60_000);
   let nextNavigate = workloadStart + 600_000;
   let nextRecreate = workloadStart + 900_000;
   let nextTurnover = workloadStart + 60_000;
@@ -648,7 +708,10 @@ async function runSteady(): Promise<void> {
       });
       nextResource += 10_000;
     }
-    if (now >= nextInteraction && (!activationDiagnostic || interactionIndex < 20)) {
+    if (
+      now >= nextInteraction &&
+      (!activationDiagnostic || interactionIndex < diagnosticInteractions)
+    ) {
       const slot = interactionIndex % tabIds.length;
       const tabId = tabIds[slot]!;
       const expected = tabExpectations.get(tabId)!;
@@ -670,7 +733,7 @@ async function runSteady(): Promise<void> {
         elapsedMs: performance.now() - workloadStart,
         tabIdHash: sha(tabId),
       });
-      nextInteraction += activationDiagnostic ? 10_000 : 60_000;
+      nextInteraction += snapshotPhasesDiagnostic ? 8_000 : activationDiagnostic ? 10_000 : 60_000;
     }
     if (control.mode === 'long' && now >= nextNavigate) {
       generation += 1;
@@ -824,7 +887,8 @@ async function runSteady(): Promise<void> {
     '最终Tab所有权不符',
   );
   if (control.mode === 'turnover') need(turnoverEvents.length === 20, '周转事件覆盖不足');
-  if (activationDiagnostic) need(activationPhases.length === 20, '激活诊断覆盖不足');
+  if (activationDiagnostic)
+    need(activationPhases.length === diagnosticInteractions, '激活诊断覆盖不足');
   const finalRendererBindings =
     control.mode === 'fixed-long' || control.mode === 'turnover' || activationDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
@@ -850,6 +914,9 @@ async function runSteady(): Promise<void> {
     ownershipEvents,
     interactionEvents,
     ...(activationDiagnostic ? { activationPhases } : {}),
+    ...(snapshotPhasesDiagnostic
+      ? { standardCollectorSourceSha256: sha([...capturedCollectors.values()][0]!.source) }
+      : {}),
     navigationEvents,
     initialRendererBindings,
     finalRendererBindings,
@@ -865,6 +932,37 @@ async function runSteady(): Promise<void> {
 
 app.on('web-contents-created', (_event, contents) => {
   contents.once('render-process-gone', () => fail(new Error('受控WebContents异常退出')));
+  if (!snapshotPhasesDiagnostic) return;
+  const execute = contents.executeJavaScriptInIsolatedWorld.bind(contents);
+  contents.executeJavaScriptInIsolatedWorld = (world, scripts, userGesture) => {
+    const source = scripts[0]?.code;
+    const url = contents.getURL();
+    if (
+      world === 1001 &&
+      scripts.length === 1 &&
+      userGesture === false &&
+      url.startsWith(base + '/page/') &&
+      /^\/page\/[0-9]\?g=0$/u.test(url.slice(base.length)) &&
+      source?.startsWith('(function collectInDocument(collect)') &&
+      source.includes('snapshot: collect()') &&
+      source.includes('function collectSnapshot(')
+    ) {
+      return execute(world, scripts, userGesture).then((result: unknown) => {
+        const token =
+          result && typeof result === 'object' && 'token' in result ? result.token : null;
+        need(typeof token === 'string' && /^[0-9a-f]{32}$/u.test(token), '普通采集文档绑定无效');
+        const previous = capturedCollectors.get(contents.id);
+        need(
+          previous === undefined || (previous.source === source && previous.token === token),
+          '普通采集源码或实际文档发生变化',
+        );
+        need(previous !== undefined || capturedCollectors.size < 10, '超出合成采集文档预算');
+        capturedCollectors.set(contents.id, { source, token });
+        return result;
+      });
+    }
+    return execute(world, scripts, userGesture);
+  };
 });
 app.on('browser-window-created', (_event, candidate) => {
   if (window !== null) {
