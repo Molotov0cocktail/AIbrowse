@@ -52,9 +52,13 @@ export async function qualifyContextPreviewLoading(
       window[${JSON.stringify(probeKey)}] = state;
     })()`);
     const initialListeners = contents.listeners('did-stop-loading');
-    const permanent = initialListeners.find((listener) => listener.name === 'onStopped');
-    if (!permanent || initialListeners.length !== 1)
-      throw new Error('预览并发开始前用户脚本监听基线无效');
+    // Electron can also attach its loadURL listener while the response is open.
+    const userscriptListeners = initialListeners.filter(
+      (listener) => listener.name === 'onStopped',
+    );
+    const [permanent] = userscriptListeners;
+    if (!permanent || userscriptListeners.length !== 1)
+      throw new Error(`预览并发开始前用户脚本监听基线无效（监听总数=${initialListeners.length}）`);
     const before = initialListeners.length;
     let peak = before;
     for (let i = 0; i < 30; i += 1)
