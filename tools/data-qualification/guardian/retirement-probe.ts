@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 
 const source = readFileSync('native/lifecycle-guardian/Guardian.cs', 'utf8');
 const methods = source.match(
-  /    private static bool WriterExited\([\s\S]+?(?=    private static void Stop\()/u,
+  / {4}private static bool WriterExited\([\s\S]+?(?= {4}private static void Stop\()/u,
 )?.[0];
 if (!methods) throw new Error('退休资格方法缺失');
 const root = mkdtempSync(resolve('log/stage7-e2/guardian-retirement-'));
