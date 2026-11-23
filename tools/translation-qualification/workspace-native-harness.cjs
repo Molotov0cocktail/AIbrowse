@@ -143,6 +143,7 @@ for (const protocol of ['node:http', 'node:https']) {
       }
       if (
         input.publicWave &&
+        !input.publicPlaybackOnly &&
         protocol === 'node:https' &&
         method === 'get' &&
         options?.headers?.Host === 'wpt.live' &&
@@ -917,19 +918,60 @@ async function run(win) {
       12_000,
     );
     await click('button[aria-label="翻译工具"]');
-    await action('音频转写');
-    await action('读取当前网页音轨');
-    check(
-      'publicWaveImport',
-      (await wait(
-        '产物从直接 TLS 获取独立音轨',
-        async () => (await text()).includes('当前网页音轨.wav'),
-        11_000,
-      )) &&
-        report.publicWaveRequests.direct === 1 &&
-        report.publicWaveRequests.browser > 0 &&
-        report.network.provider === 8,
-    );
+    if (input.publicPlaybackOnly) {
+      const providerBefore = report.network.provider;
+      const media = (code) =>
+        page.executeJavaScript(`(() => {
+        const player = document.querySelector('audio, video');
+        ${code}
+      })()`);
+      const duration = await media('return player.duration;');
+      if (!Number.isFinite(duration) || duration < 1.5)
+        throw new Error('公开媒体时间轴超出固定样本资格');
+      await media('player.pause(); player.currentTime = 1.25;');
+      await wait('公网播放器暂停寻址', () =>
+        media(
+          'return player.paused && !player.seeking && Math.abs(player.currentTime - 1.25) < 0.01;',
+        ),
+      );
+      await action('字幕文件');
+      await chooseFile('fixture-bilingual.srt');
+      await action('同步原字幕到当前网页');
+      const caption = () =>
+        js(`document.querySelector('.translation-playback-lines')?.textContent ?? ''`);
+      await wait('公网播放器字幕匹配绝对时轴', async () => (await caption()).includes('蓝色的'));
+      const isolated = await media("return !document.body.innerText.includes('蓝色的');");
+      await media('player.currentTime = 0.25;');
+      await wait('公网播放器回跳清除当前字幕', async () =>
+        (await caption()).includes('等待下一句字幕'),
+      );
+      await media("history.replaceState(null, '', '#verified-playback');");
+      check(
+        'publicWavePlayback',
+        (await wait('公网播放器同文档导航撤销', () =>
+          js(`!document.querySelector('.translation-playback')`),
+        )) &&
+          isolated &&
+          report.publicWaveRequests.direct === 0 &&
+          report.publicWaveRequests.browser > 0 &&
+          report.network.provider === providerBefore,
+      );
+      report.publicPlaybackDuration = duration;
+    } else {
+      await action('音频转写');
+      await action('读取当前网页音轨');
+      check(
+        'publicWaveImport',
+        (await wait(
+          '产物从直接 TLS 获取独立音轨',
+          async () => (await text()).includes('当前网页音轨.wav'),
+          11_000,
+        )) &&
+          report.publicWaveRequests.direct === 1 &&
+          report.publicWaveRequests.browser > 0 &&
+          report.network.provider === 8,
+      );
+    }
   }
   if (input.pdfFixtures && !input.publicComic) {
     await click('button[aria-label="翻译工具"]');

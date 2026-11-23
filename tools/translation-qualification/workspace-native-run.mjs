@@ -14,7 +14,8 @@ const dpiArgument = process.argv[2] ?? '--dpi=100';
 const comicChapter =
   process.argv[3] === '--public-comic' ? 1 : process.argv[3] === '--public-comic-2' ? 2 : 0;
 const publicComic = comicChapter !== 0;
-const publicWave = process.argv[3] === '--public-wave';
+const publicPlaybackOnly = process.argv[3] === '--public-playback';
+const publicWave = process.argv[3] === '--public-wave' || publicPlaybackOnly;
 const publicArt = process.argv[3] === '--public-art';
 const probeCompositor = process.argv[3] === '--probe-compositor';
 assert(
@@ -439,6 +440,7 @@ try {
     deviceScale,
     publicComic,
     publicWave,
+    publicPlaybackOnly,
     publicArt,
     comicChapter,
     probeCompositor,
@@ -537,7 +539,7 @@ try {
         : []),
       ...(localOcr ? ['localOcrPreview', 'localOcrTextOnly'] : []),
       ...(publicComic ? ['publicComicViewport', 'publicComicEntirePage', 'publicComicQueue'] : []),
-      ...(publicWave ? ['publicWaveImport'] : []),
+      ...(publicWave ? [publicPlaybackOnly ? 'publicWavePlayback' : 'publicWaveImport'] : []),
       ...(publicArt ? ['publicBubbleText', 'publicBubbleMask', 'publicBubbleToggle'] : []),
     ]) &&
     calls.length === requestCount &&
