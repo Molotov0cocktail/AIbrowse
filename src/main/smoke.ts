@@ -12199,16 +12199,16 @@ async function runWatchD9EndToEndSmoke(
     const createdRules = repo
       .listRules()
       .filter((rule) => rule.target.type === 'page' && rule.target.pageUrl === wizardUrl);
-    const created = createdRules[0];
-    wizardRuleId = created?.id ?? null;
-    const owner = created && repo.getIndependentTarget(created.sourceId);
+    const createdWizardRule = createdRules[0];
+    wizardRuleId = createdWizardRule?.id ?? null;
+    const wizardOwner = createdWizardRule && repo.getIndependentTarget(createdWizardRule.sourceId);
     assert(
       createdRules.length === 1 &&
-        created?.bindingKind === 'watch-target' &&
-        created.accessMode === 'session' &&
-        created.baselineVersion === 1 &&
-        owner?.canonicalUrl === wizardUrl &&
-        owner.aiShareMode === 'blocked' &&
+        createdWizardRule?.bindingKind === 'watch-target' &&
+        createdWizardRule.accessMode === 'session' &&
+        createdWizardRule.baselineVersion === 1 &&
+        wizardOwner?.canonicalUrl === wizardUrl &&
+        wizardOwner.aiShareMode === 'blocked' &&
         repo.listRulesBySource(wizardSourceId).length === 0,
       '8.26-E2E：七步 DOM 向导未在独立目标保存规则与基线',
     );

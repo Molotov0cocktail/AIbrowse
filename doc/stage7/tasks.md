@@ -581,6 +581,8 @@ mainFrame的processId/routingId一致、frame.isDestroyed=false及精确sender/c
 开关快照调试、缩放、恢复及原Tab保留仍达原oracle。新建Tab和地址栏输入的独立正常入口断言保留在浏览器端到端走查。
 Research走查在实际结果画布中从控制器激活另一个用户Tab，观测原生View不可见且Tab未获取焦点，随后继续UI画布流程。
 Tab栏点击由UI返回浏览；画布经来源链接返回浏览、创建及激活新Tab继续使用真实UI核验。
+Watch独立规则走查按Stage6详细设计§0.1经实际“使用当前网页”填入Session监控URL，在正常闭合字段、确认与创建后核对
+watch-target、初始Baseline及blocked默认共享。原Source规则的正常IPC仍单独验，同源错目标须返回target-mismatch且零句柄。
 
 当前性能执行差量：新增窄 `tools/data-qualification/performance-check/`，复用普通产品构建和现有 FixedTransferJob；
 不改刚完成 R/P 的工具，也不重建 ETW/通用采集器。先一次不超过10分钟可行性，动作或采样不能可信绑定即停并换现有锚点。
