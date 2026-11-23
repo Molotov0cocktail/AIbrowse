@@ -10855,6 +10855,42 @@ export async function runSmokeScenario(
 
         // 7.7.9 调试面板「读取当前网页」：点击按钮 → bridge → IPC → BrowserController →
         //       PageReader → 界面展示合法 JSON + degraded 徽标（L0）+ L1 warnings 列表
+        await clickUi(uiWc, 'button[aria-label="设置"]');
+        await waitFor(
+          async () =>
+            (await uiJs(
+              uiWc,
+              `(() => {
+                const advanced = [...document.querySelectorAll('.settings-nav button')]
+                  .find((button) => button.textContent.trim() === '高级');
+                if (!advanced) return false;
+                advanced.click();
+                return true;
+              })()`,
+            )) === true,
+          5000,
+          '设置未显示高级分类',
+        );
+        await waitFor(
+          async () =>
+            (await uiJs(
+              uiWc,
+              `(() => {
+                const debug = [...document.querySelectorAll('.settings-advanced-actions button')]
+                  .find((button) => button.textContent.trim() === '页面快照调试');
+                if (!debug) return false;
+                debug.click();
+                return true;
+              })()`,
+            )) === true,
+          5000,
+          '高级设置未显示页面快照调试入口',
+        );
+        await waitFor(
+          async () => (await uiCount(uiWc, '.debug-capture')) === 1,
+          5000,
+          '页面快照调试面板未打开',
+        );
         await clickUi(uiWc, '.debug-capture');
         await waitFor(
           async () =>
