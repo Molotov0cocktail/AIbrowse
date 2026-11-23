@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { performance } from 'node:perf_hooks';
@@ -13,7 +13,12 @@ const repository = fileURLToPath(new URL('../../', import.meta.url));
 const assessment = path.join(repository, 'log/stt-assessment-20261107');
 const fixtureRoot = path.join(assessment, 'prepared-v2/samples');
 const mode = process.argv[2];
-assert(process.argv.length === 3 && (mode === 'gap' || mode === 'crossing'));
+const continuous = mode === 'continuous';
+assert(
+  continuous
+    ? process.argv.length === 4
+    : process.argv.length === 3 && (mode === 'gap' || mode === 'crossing'),
+);
 const root = path.join(assessment, `workspace-long-${mode}-${randomUUID()}`);
 await mkdir(root);
 const temporary = path.join(root, 'temp');
@@ -27,7 +32,7 @@ const fixtures = [
   },
   {
     name: 'en_us-1510',
-    offsetMs: mode === 'gap' ? 300_750 : 297_250,
+    offsetMs: mode === 'gap' ? 300_750 : 237_250,
     sha256: '63b2188b0dc3bd9e7c7f502bf41dcf8cef261bedd0cf89a5aafca8d192457b4b',
     keyword: /global warming/giu,
   },
@@ -35,30 +40,51 @@ const fixtures = [
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const sampleRate = 16_000;
 const sampleBytes = 2;
-const durationMs = 310_000;
-const bytes = Buffer.alloc(44 + (durationMs / 1000) * sampleRate * sampleBytes);
-for (const [mark, offset] of [
-  ['RIFF', 0],
-  ['WAVEfmt ', 8],
-  ['data', 36],
-])
-  bytes.write(mark, offset);
-bytes.writeUInt32LE(bytes.length - 8, 4);
-bytes.writeUInt32LE(16, 16);
-bytes.writeUInt16LE(1, 20);
-bytes.writeUInt16LE(1, 22);
-bytes.writeUInt32LE(sampleRate, 24);
-bytes.writeUInt32LE(sampleRate * sampleBytes, 28);
-bytes.writeUInt16LE(sampleBytes, 32);
-bytes.writeUInt16LE(16, 34);
-bytes.writeUInt32LE(bytes.length - 44, 40);
-for (const { name, offsetMs, sha256 } of fixtures) {
-  const wave = await readFile(path.join(fixtureRoot, `${name}.wav`));
-  assert.equal(digest(wave), sha256);
+async function sparseSpeech() {
+  const durationMs = 310_000;
+  const bytes = Buffer.alloc(44 + (durationMs / 1000) * sampleRate * sampleBytes);
+  for (const [mark, offset] of [
+    ['RIFF', 0],
+    ['WAVEfmt ', 8],
+    ['data', 36],
+  ])
+    bytes.write(mark, offset);
+  bytes.writeUInt32LE(bytes.length - 8, 4);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(sampleRate, 24);
+  bytes.writeUInt32LE(sampleRate * sampleBytes, 28);
+  bytes.writeUInt16LE(sampleBytes, 32);
+  bytes.writeUInt16LE(16, 34);
+  bytes.writeUInt32LE(bytes.length - 44, 40);
+  for (const { name, offsetMs, sha256 } of fixtures) {
+    const wave = await readFile(path.join(fixtureRoot, `${name}.wav`));
+    assert.equal(digest(wave), sha256);
+    assert.equal(wave.subarray(36, 40).toString('ascii'), 'data');
+    assert.equal(wave.readUInt32LE(24), sampleRate);
+    wave.copy(bytes, 44 + (offsetMs / 1000) * sampleRate * sampleBytes, 44);
+  }
+  return bytes;
+}
+async function continuousSpeech() {
+  const audio = await realpath(process.argv[3]);
+  const directory = path.dirname(audio);
+  assert.equal(path.dirname(directory), await realpath(assessment));
+  assert.match(path.basename(directory), /^continuous-public-speech-[a-f0-9]{32}$/u);
+  assert.equal(path.basename(audio), 'chapter10.wav');
+  const stat = await lstat(audio);
+  assert(stat.isFile() && stat.size >= 14 * 1024 * 1024 && stat.size <= 15 * 1024 * 1024);
+  const wave = await readFile(audio);
+  assert.equal(wave.length, stat.size);
   assert.equal(wave.subarray(36, 40).toString('ascii'), 'data');
   assert.equal(wave.readUInt32LE(24), sampleRate);
-  wave.copy(bytes, 44 + (offsetMs / 1000) * sampleRate * sampleBytes, 44);
+  assert.equal(wave.readUInt16LE(22), 1);
+  assert.equal(wave.readUInt16LE(34), sampleBytes * 8);
+  return wave;
 }
+const bytes = continuous ? await continuousSpeech() : await sparseSpeech();
+const durationMs = ((bytes.length - 44) * 1000) / (sampleRate * sampleBytes);
 await writeFile(path.join(root, 'fixture.wav'), bytes, { flag: 'wx' });
 const result = {
   mode,
@@ -125,7 +151,7 @@ const workspace = new TranslationWorkspaceService({
     return 'saved';
   },
 });
-const deadline = setTimeout(() => workspace.cancel(id, owner), 150_000);
+const deadline = setTimeout(() => workspace.cancel(id, owner), continuous ? 240_000 : 150_000);
 try {
   result.reply = await workspace.start(
     { id, kind: 'local-audio', sourceLanguage: 'en', bytes: Uint8Array.from(bytes).buffer },
@@ -137,33 +163,50 @@ try {
     const reopened = parseSubtitleFile(await readFile(path.join(root, 'transcript.srt'), 'utf8'));
     result.reopened = !!reopened;
     const text = result.reply.result.text;
-    result.anchorCounts = fixtures.map(({ keyword }) => Array.from(text.matchAll(keyword)).length);
-    const normal = (value) =>
-      value
-        .toLowerCase()
-        .replace(/you['’]re/gu, 'you are')
-        .replace(/u\.n\./gu, 'un')
-        .replace(/[^a-z ]/gu, '')
-        .replace(/ +/gu, ' ')
-        .trim();
-    const expected =
-      'when you call someone who is thousands of miles away you are using a satellite the un also hopes to finalize a fund to help countries affected by global warming to cope with the impacts';
-    const secondStart = reopened?.rows.find(({ source }) => /the u\.?n/iu.test(source))?.timing;
-    result.completePhrases =
-      normal(reopened?.rows.map(({ source }) => source).join(' ') ?? '') === expected;
-    result.secondStart = secondStart;
-    const firstChunkSeconds = mode === 'gap' ? 300 : 297;
-    result.passed =
+    const anchors = continuous
+      ? [/(?:eight|8) or (?:nine|9) in the morning/giu, /clinging hands slipped from me/giu]
+      : fixtures.map(({ keyword }) => keyword);
+    result.anchorCounts = anchors.map((keyword) => Array.from(text.matchAll(keyword)).length);
+    const sharedChecks =
       result.save === 'saved' &&
       result.reopened &&
-      result.completePhrases &&
-      secondStart?.startsWith(mode === 'gap' ? '00:05:0' : '00:04:5') &&
       result.externalRequests === 0 &&
       result.chunks.length === 2 &&
       result.chunks[0].offsetMs === 0 &&
-      result.chunks[0].durationSeconds === firstChunkSeconds &&
-      result.chunks[1].offsetMs === (firstChunkSeconds - 2) * 1000 &&
+      result.chunks[1].offsetMs === (result.chunks[0].durationSeconds - 2) * 1000 &&
       result.anchorCounts.every((count) => count === 1);
+    if (continuous) {
+      const timings = reopened?.rows.map(({ timing }) => timing.split(' --> ')) ?? [];
+      const monotonic =
+        timings.length > 1 &&
+        timings.every(
+          ([start, end], index) => start < end && (index === 0 || timings[index - 1][1] <= start),
+        );
+      result.passed = sharedChecks && monotonic && timings.length > 40;
+      result.monotonic = monotonic;
+      result.cueCount = timings.length;
+      result.requiresListeningAndReferenceCheck = true;
+    } else {
+      const normal = (value) =>
+        value
+          .toLowerCase()
+          .replace(/you['’]re/gu, 'you are')
+          .replace(/u\.n\./gu, 'un')
+          .replace(/[^a-z ]/gu, '')
+          .replace(/ +/gu, ' ')
+          .trim();
+      const expected =
+        'when you call someone who is thousands of miles away you are using a satellite the un also hopes to finalize a fund to help countries affected by global warming to cope with the impacts';
+      const secondStart = reopened?.rows.find(({ source }) => /the u\.?n/iu.test(source))?.timing;
+      result.completePhrases =
+        normal(reopened?.rows.map(({ source }) => source).join(' ') ?? '') === expected;
+      result.secondStart = secondStart;
+      result.passed =
+        sharedChecks &&
+        result.completePhrases &&
+        secondStart?.startsWith(mode === 'gap' ? '00:05:0' : '00:03:5') &&
+        result.chunks[0].durationSeconds === (mode === 'gap' ? 240 : 237);
+    }
   }
 } finally {
   clearTimeout(deadline);

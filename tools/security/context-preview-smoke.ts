@@ -51,7 +51,11 @@ export async function qualifyContextPreviewLoading(
       });
       window[${JSON.stringify(probeKey)}] = state;
     })()`);
-    const before = contents.listenerCount('did-stop-loading');
+    const initialListeners = contents.listeners('did-stop-loading');
+    const permanent = initialListeners.find((listener) => listener.name === 'onStopped');
+    if (!permanent || initialListeners.length !== 1)
+      throw new Error('预览并发开始前用户脚本监听基线无效');
+    const before = initialListeners.length;
     let peak = before;
     for (let i = 0; i < 30; i += 1)
       ui.webContents.send(IPC.TabsUpdated, {
@@ -87,13 +91,13 @@ export async function qualifyContextPreviewLoading(
         )) === '当前网页',
       '预览并发完成后徽标未刷新',
     );
-    await waitFor(
-      () => contents.listenerCount('did-stop-loading') === 0,
-      '预览完成后等待监听未归零',
-    );
+    await waitFor(() => {
+      const listeners = contents.listeners('did-stop-loading');
+      return listeners.length === 1 && listeners[0] === permanent;
+    }, '预览完成后仍有新增等待监听，或用户脚本监听发生改变');
     logInfo(
       'smoke',
-      `E1徽标加载期30次更新通过（renderer确认=30，监听baseline=${before},peak=${peak},完成后=0）`,
+      `E1徽标加载期30次更新通过（renderer确认=30，监听baseline=${before},peak=${peak},完成后仅原用户脚本监听）`,
     );
   } finally {
     const finish = (): void => {
