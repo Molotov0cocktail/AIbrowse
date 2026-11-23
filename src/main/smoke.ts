@@ -1877,6 +1877,35 @@ async function clickIfPresent(uiWc: WebContents, selector: string): Promise<bool
   return (await uiJs(uiWc, clickIfPresentScript(selector))) as boolean;
 }
 
+async function openPageSnapshotDebug(uiWc: WebContents): Promise<void> {
+  await clickUi(uiWc, '.settings-open');
+  for (const [selector, label] of [
+    ['.settings-nav button', '高级'],
+    ['.settings-advanced-actions button', '页面快照调试'],
+  ]) {
+    await waitFor(
+      async () =>
+        (await uiJs(
+          uiWc,
+          `(() => {
+            const button = [...document.querySelectorAll(${JSON.stringify(selector)})]
+              .find((item) => item.textContent.trim() === ${JSON.stringify(label)});
+            if (!button) return false;
+            button.click();
+            return true;
+          })()`,
+        )) === true,
+      5000,
+      `设置未显示${label}入口`,
+    );
+  }
+  await waitFor(
+    async () => (await uiCount(uiWc, '.debug-capture')) === 1,
+    5000,
+    '页面快照调试面板未打开',
+  );
+}
+
 async function clickUiTab(uiWc: WebContents, index: number): Promise<void> {
   const i = String(index);
   await uiJs(
@@ -3117,6 +3146,13 @@ export async function runAiUiScenarios(
         5000,
         '矩阵 9：面板重开后会话列表未恢复',
       );
+      await openPageSnapshotDebug(uiWc);
+      await clickUi(uiWc, 'button[aria-label="AI 侧栏"]');
+      await waitFor(
+        async () => (await activeViewBounds())?.width === winW - PANEL_WIDTH,
+        5000,
+        '矩阵 9：打开快照调试后未恢复 AI 侧栏宽度',
+      );
       const boundsExpanded = await activeViewBounds();
       assert(boundsExpanded !== null, '矩阵 9：应有活动 view bounds');
       beginMatrix9BoundsPhase('debug-collapse', {
@@ -3145,9 +3181,10 @@ export async function runAiUiScenarios(
         },
         aiPanelPresent: true,
       });
-      await clickUi(uiWc, '.debug-toggle'); // 展开恢复
+      await openPageSnapshotDebug(uiWc);
+      await clickUi(uiWc, 'button[aria-label="AI 侧栏"]');
       await waitForMatrix9Bounds(
-        (bounds) => bounds?.height === boundsExpanded.height,
+        (bounds) => bounds?.height === boundsExpanded.height && bounds.width === winW - PANEL_WIDTH,
         '矩阵 9：DebugPanel 展开后 bounds 高度未恢复',
       );
       // 矩阵 9 新建 Tab 是为验证「切 Tab 后 bounds 应用到新活动 view」——场景自建自清：
@@ -10875,42 +10912,7 @@ export async function runSmokeScenario(
 
         // 7.7.9 调试面板「读取当前网页」：点击按钮 → bridge → IPC → BrowserController →
         //       PageReader → 界面展示合法 JSON + degraded 徽标（L0）+ L1 warnings 列表
-        await clickUi(uiWc, 'button[aria-label="设置"]');
-        await waitFor(
-          async () =>
-            (await uiJs(
-              uiWc,
-              `(() => {
-                const advanced = [...document.querySelectorAll('.settings-nav button')]
-                  .find((button) => button.textContent.trim() === '高级');
-                if (!advanced) return false;
-                advanced.click();
-                return true;
-              })()`,
-            )) === true,
-          5000,
-          '设置未显示高级分类',
-        );
-        await waitFor(
-          async () =>
-            (await uiJs(
-              uiWc,
-              `(() => {
-                const debug = [...document.querySelectorAll('.settings-advanced-actions button')]
-                  .find((button) => button.textContent.trim() === '页面快照调试');
-                if (!debug) return false;
-                debug.click();
-                return true;
-              })()`,
-            )) === true,
-          5000,
-          '高级设置未显示页面快照调试入口',
-        );
-        await waitFor(
-          async () => (await uiCount(uiWc, '.debug-capture')) === 1,
-          5000,
-          '页面快照调试面板未打开',
-        );
+        await openPageSnapshotDebug(uiWc);
         await clickUi(uiWc, '.debug-capture');
         await waitFor(
           async () =>
