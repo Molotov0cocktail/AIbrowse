@@ -2826,10 +2826,17 @@ export async function runAiUiScenarios(
       );
       await waitForUiText(
         uiWc,
-        '.ai-citation-warnings',
+        '.ai-citation-notices',
         '稀薄',
         5000,
         '矩阵 5：追溯卡片应含薄快照提示',
+      );
+      await waitForUiText(
+        uiWc,
+        '.ai-citation-flag',
+        '内容稀薄',
+        5000,
+        '矩阵 5：追溯卡片缺薄快照标记',
       );
       const lastUser5 = lastRequestUser();
       assert(lastUser5.includes('空白页的问题'), '矩阵 5 请求应含问题原文');
