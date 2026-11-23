@@ -17938,6 +17938,7 @@ async function runResearchUiScenario(options: {
     researchUiTabSnapshot(tabs ?? (await controller.getTabs()));
 
   const assertNoTabFocused = async (failure: string): Promise<void> => {
+    assert(visibleTabView(uiWindow) === null, failure);
     // WebContentsView 不可见机器证据：结果画布模式（contentVisible=false）下
     // 全部 Tab webContents 不得获得焦点（setVisible(false) + 不 focus 契约）
     for (const wc of webContents.getAllWebContents()) {
@@ -18078,8 +18079,10 @@ async function runResearchUiScenario(options: {
     await clickUi(uiWc, '.research-panel-open-result');
     await waitForUiText(uiWc, '.research-canvas', '返回浏览', 10000, '8.19-B：结果画布未打开');
     await assertNoTabFocused('8.19-B：结果画布模式下 Tab 不应获得焦点（WebContentsView 不可见）');
-    // 隐藏期间 activate 不重新显示不 focus：点击 TabBar 另一 Tab
-    await clickUiTab(uiWc, 0);
+    // Programmatic activation must preserve the canvas. The tab strip returns to browsing.
+    const before = await controller.getActiveTab();
+    const next = (await controller.getTabs()).find((tab) => tab.id !== before?.id);
+    assert(next !== undefined && (await controller.activateTab(next.id)), '8.19-B：隐藏激活未生效');
     await delay(200);
     await assertNoTabFocused('8.19-B：隐藏期间 activate 不应重新显示/focus');
     // 画布仍在（viewMode 未因 activate 改变）
