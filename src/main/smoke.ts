@@ -10231,17 +10231,21 @@ export async function runSmokeScenario(
       '第二个标签页未在 5 秒内就绪',
     );
 
-    // 3. 渲染层 bounds 上报生效（§6）：chrome 高度已上报，活动 view 的 y 应 > 0
-    //    （窗口首次显示前的兜底值为 y=0；上报后全量覆盖式应用到活动 view）
+    // 3. A blank user tab displays the start page without a native view covering it.
     await waitFor(
       async () => {
-        const view = visibleTabView(options.uiWindow);
-        return view !== null && view.getBounds().y > 0;
+        const window = options.uiWindow;
+        return (
+          window != null &&
+          (await uiJs(window.webContents, 'document.querySelector(".start-page") !== null')) ===
+            true &&
+          visibleTabView(window) === null
+        );
       },
       5000,
-      '渲染层 bounds 上报未生效（活动 WebContentsView 的 y 仍为 0）',
+      '空白标签页未显示起始页，或仍被原生网页覆盖',
     );
-    logInfo('smoke', '渲染层 bounds 上报生效验证通过');
+    logInfo('smoke', '空白标签页起始页与原生网页互斥验证通过');
 
     // 4. 切回第一个标签页
     assert(await controller.activateTab(initial.id), 'activateTab 应返回 true');
@@ -10288,6 +10292,17 @@ export async function runSmokeScenario(
         10000,
         '采集页面未在 10 秒内就绪',
       );
+      await waitFor(
+        async () => {
+          const view = visibleTabView(options.uiWindow);
+          return (
+            view !== null && view.webContents.getURL() === pages.simpleUrl && view.getBounds().y > 0
+          );
+        },
+        5000,
+        '渲染层未将活动网页放到已上报的内容区域',
+      );
+      logInfo('smoke', '实际网页的 bounds 上报生效验证通过');
       const snap = await controller.getPageSnapshot(simpleTab.id);
       assert(snap !== null, 'L0 页面快照不应为 null');
       assert(snap.url === pages.simpleUrl, `快照 URL 应为页面地址（实际 ${snap.url}）`);

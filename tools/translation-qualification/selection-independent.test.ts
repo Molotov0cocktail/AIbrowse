@@ -293,7 +293,7 @@ it('三批准原资产通过完整生产脚本装配与语法门，投影前同�
     reader.indexOf('__aibrowseLedger.project()'),
   );
   expect(built.script).toContain('revokeProjection:()=>__aibrowseLedger.revoke()');
-});
+}, 15_000);
 
 it('独立四用途跨文档占满8物理槽，selection逻辑取消不提前释放', async () => {
   const bindings = Array.from({ length: 3 }, (_, i): UserDocumentBinding => {

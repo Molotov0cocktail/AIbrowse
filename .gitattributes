@@ -1,0 +1,2 @@
+# Preserve the reviewed byte identity of the Windows qualification supervisor.
+tools/data-qualification/full-transfer/FixedTransferJob.cs -text whitespace=cr-at-eol
