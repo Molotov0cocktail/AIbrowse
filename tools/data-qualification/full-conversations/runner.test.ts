@@ -117,6 +117,7 @@ it('固定入口不使用重新打开Job作为退出证据，旧准备6文件无
 it('真实wrapper预检失败留档且同scope拒绝重跑，不启动Node', () => {
   const scopeId = `full-conversations-${randomUUID().replaceAll('-', '')}`;
   const runtimeId = `runtime-${randomUUID().replaceAll('-', '')}`;
+  mkdirSync(resolve('log/stage7-e2'), { recursive: true });
   const scope = resolve('log/stage7-e2', scopeId);
   mkdirSync(scope);
   mkdirSync(resolve('log/stage7-e2', runtimeId));

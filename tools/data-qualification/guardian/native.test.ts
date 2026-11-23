@@ -6,7 +6,9 @@ import { expect, it } from 'vitest';
 const helper = resolve('out/lifecycle-guardian/guardian.exe');
 const script = resolve('tools/data-qualification/guardian/writer-host.ts');
 async function root() {
-  return mkdtemp(resolve('log/stage7-e2/guardian-native-'));
+  const parent = resolve('log/stage7-e2');
+  await mkdir(parent, { recursive: true });
+  return mkdtemp(join(parent, 'guardian-native-'));
 }
 function host(directory: string, scenario: string, appRoot = '') {
   const child = spawn(process.execPath, [script, helper, directory, scenario, appRoot], {
