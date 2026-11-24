@@ -6,7 +6,8 @@ param(
   [string]$CurrentCandidateOracleSha256 = '',
   [switch]$ActivationDiagnostic,
   [switch]$SnapshotPhasesDiagnostic,
-  [switch]$SnapshotLatencyDiagnostic
+  [switch]$SnapshotLatencyDiagnostic,
+  [switch]$RecordSnapshotTiming
 )
 $ErrorActionPreference = 'Stop'
 $enabledDiagnostics = @($ActivationDiagnostic, $SnapshotPhasesDiagnostic, $SnapshotLatencyDiagnostic).Where({ [bool]$_ })
@@ -31,6 +32,9 @@ if ($currentSupplement -and ($Mode -notin $supplementModes -or
     $CurrentCandidateScopeId -cnotmatch '^performance-check-[a-f0-9]{32}$' -or
     $CurrentCandidateScopeId -ceq $ScopeId -or $CurrentCandidateScopeId -ceq $BaselineScopeId -or
     $CurrentCandidateOracleSha256 -cnotmatch '^[a-f0-9]{64}$')) { throw 'current performance scope binding invalid' }
+if ($RecordSnapshotTiming -and ($Mode -ne 'fixed-long' -or !$currentSupplement)) {
+  throw '正式时延记录仅允许已绑定当前短场的固定长场'
+}
 $approvedBaselineScopeId = 'performance-check-c8e3852d7c5e4e54b92b171652ba6f48'
 $approvedBaselineOracleSha256 = 'bd04e914df32a4661f2ba54216767ac4a1821278f4c0334ee3ed3bd9d49ad0ba'
 $approvedBaselineBuildSha256 = '3b4b4ab8f2dbf21abb7ee751fe22bba747d72de8300a2e8a1c13f6d7850d3a99'
@@ -93,10 +97,18 @@ if ($null -ne $baseline) { $control.baseline = $baseline }
 if ($ActivationDiagnostic) { $control.activationDiagnostic = $true }
 if ($SnapshotPhasesDiagnostic) { $control.snapshotPhasesDiagnostic = $true }
 if ($SnapshotLatencyDiagnostic) { $control.snapshotLatencyDiagnostic = $true }
+if ($RecordSnapshotTiming) { $control.recordSnapshotTiming = $true }
 $baselineApplicabilityBinding = $null
 $fixedSourceManifestBinding = $null
 $baselineBuildBinding = $null
 $currentBindings = @()
+if ($RecordSnapshotTiming) {
+  $frozenBaselineScopeId = 'performance-check-ec607a9a5ae54336a8a0826b8ec33708'
+  $frozenBaselineHash = '670ebdd0b80fc5129a3002e5927f0fc949cd23cbdba42563680e5520d75fc3cb'
+  $frozenBaseline = Join-Path $repository "log/stage7-e4/$frozenBaselineScopeId/oracle.json"
+  VerifyBinding $frozenBaseline $frozenBaselineHash 'frozen baseline oracle'
+  $currentBindings += ,@($frozenBaseline, $frozenBaselineHash, 'frozen baseline oracle')
+}
 if ($currentSupplement) {
   $candidateDirectory = Join-Path $repository "log/stage7-e4/$CurrentCandidateScopeId"
   $candidateOracle = Join-Path $candidateDirectory 'oracle.json'

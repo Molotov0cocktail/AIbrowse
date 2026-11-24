@@ -15,6 +15,7 @@ interface Control {
   activationDiagnostic?: true;
   snapshotPhasesDiagnostic?: true;
   snapshotLatencyDiagnostic?: true;
+  recordSnapshotTiming?: true;
   durationMs: number;
   deadlineEpochMs: number;
   externalProviderStatus:
@@ -47,6 +48,8 @@ if (
       control.durationMs !== 900_000 ||
       control.activationDiagnostic !== undefined ||
       control.snapshotPhasesDiagnostic !== undefined)) ||
+  (control.recordSnapshotTiming !== undefined &&
+    (control.recordSnapshotTiming !== true || control.mode !== 'fixed-long')) ||
   ![
     'not-run-credential-file-missing',
     'not-run-credential-file-present-has-key-not-checked',
@@ -56,6 +59,8 @@ if (
 const setupMode = process.argv.at(-1) === 'setup';
 const snapshotPhasesDiagnostic = control.snapshotPhasesDiagnostic === true;
 const snapshotLatencyDiagnostic = control.snapshotLatencyDiagnostic === true;
+const recordFormalSnapshots = control.recordSnapshotTiming === true;
+const recordSnapshotLatency = snapshotLatencyDiagnostic || recordFormalSnapshots;
 const capturedCollectors = new Map<number, { source: string; token: string }>();
 interface SnapshotLatencyTrace {
   tabId: string;
@@ -290,9 +295,7 @@ async function measureSnapshot(
 ): Promise<void> {
   need(expected !== undefined, 'snapshot期待绑定缺失');
   const expectedUrl = `${base}/page/${expected.pageIndex}?g=${expected.generation}`;
-  const trace: SnapshotLatencyTrace | null = snapshotLatencyDiagnostic
-    ? { tabId, expectedUrl }
-    : null;
+  const trace: SnapshotLatencyTrace | null = recordSnapshotLatency ? { tabId, expectedUrl } : null;
   if (trace) {
     need(activeSnapshotTrace === null, '同时存在多个采集计时目标');
     activeSnapshotTrace = trace;
@@ -800,10 +803,10 @@ async function runSteady(): Promise<void> {
           ),
         );
       } else {
-        const activateStart = snapshotLatencyDiagnostic ? performance.now() : 0;
+        const activateStart = recordSnapshotLatency ? performance.now() : 0;
         const activated = await evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`);
-        if (snapshotLatencyDiagnostic) need(activated === true, '采集时延诊断未激活目标标签');
-        const activationMs = snapshotLatencyDiagnostic ? performance.now() - activateStart : null;
+        if (recordSnapshotLatency) need(activated === true, '采集时延诊断未激活目标标签');
+        const activationMs = recordSnapshotLatency ? performance.now() - activateStart : null;
         await measureSnapshot(tabId, expected, activationMs);
       }
       interactionIndex++;
@@ -967,13 +970,15 @@ async function runSteady(): Promise<void> {
   if (control.mode === 'turnover') need(turnoverEvents.length === 20, '周转事件覆盖不足');
   if (activationDiagnostic)
     need(activationPhases.length === diagnosticInteractions, '激活诊断覆盖不足');
-  if (snapshotLatencyDiagnostic)
+  if (recordSnapshotLatency) {
+    const expectedActions = recordFormalSnapshots ? 119 : 14;
     need(
-      interactionEvents.length === 14 &&
-        snapshotLatencyTrace.length === 24 &&
+      interactionEvents.length === expectedActions &&
+        snapshotLatencyTrace.length === expectedActions + 10 &&
         snapshotLatencyTrace.filter(({ activationMs }) => activationMs === null).length === 10,
       '采集时延覆盖不足',
     );
+  }
   const finalRendererBindings =
     control.mode === 'fixed-long' ||
     control.mode === 'turnover' ||
@@ -1005,7 +1010,7 @@ async function runSteady(): Promise<void> {
     ...(snapshotPhasesDiagnostic
       ? { standardCollectorSourceSha256: sha([...capturedCollectors.values()][0]!.source) }
       : {}),
-    ...(snapshotLatencyDiagnostic ? { snapshotLatencyTrace } : {}),
+    ...(recordSnapshotLatency ? { snapshotLatencyTrace } : {}),
     navigationEvents,
     initialRendererBindings,
     finalRendererBindings,
@@ -1019,7 +1024,7 @@ async function runSteady(): Promise<void> {
   await finishWindow();
 }
 
-if (snapshotLatencyDiagnostic) {
+if (recordSnapshotLatency) {
   const register = ipcMain.handle.bind(ipcMain);
   ipcMain.handle = (channel, listener) => {
     if (channel !== 'page:snapshot') return register(channel, listener);
@@ -1048,7 +1053,7 @@ if (snapshotLatencyDiagnostic) {
 
 app.on('web-contents-created', (_event, contents) => {
   contents.once('render-process-gone', () => fail(new Error('受控WebContents异常退出')));
-  if (!snapshotPhasesDiagnostic && !snapshotLatencyDiagnostic) return;
+  if (!snapshotPhasesDiagnostic && !recordSnapshotLatency) return;
   const execute = contents.executeJavaScriptInIsolatedWorld.bind(contents);
   contents.executeJavaScriptInIsolatedWorld = (world, scripts, userGesture) => {
     const source = scripts[0]?.code;
@@ -1063,7 +1068,7 @@ app.on('web-contents-created', (_event, contents) => {
       source.includes('snapshot: collect()') &&
       source.includes('function collectSnapshot(')
     ) {
-      if (snapshotLatencyDiagnostic) {
+      if (recordSnapshotLatency) {
         const trace = activeSnapshotTrace;
         if (!trace) return execute(world, scripts, userGesture);
         need(

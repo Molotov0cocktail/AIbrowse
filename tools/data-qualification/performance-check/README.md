@@ -40,6 +40,14 @@ pwsh -NoProfile -File tools/data-qualification/performance-check/run.ps1 -ScopeI
 
 The fixed run creates ten Tabs before the clock starts, then only activates and snapshots those existing documents. It performs no navigation, reload, close, or rebuild. After the ten-minute warmup, every native Job member must remain the same exact PID plus process-creation-time identity. The native member detail must sum exactly to the tree totals. Runtime-detectable crashes, absolute resource breaches, and page or interaction binding failures stop immediately. The complete native lifetime record proves births, retirements, PID reuse, missing identities, and member-set drift in the post-exit oracle without dropping any identity or sample. The unchanged fixed tree limits are 24 MiB/hour RSS, 24 MiB/hour private bytes, and 60 handles/hour.
 
+For the current 0.1.19 fixed run with snapshot timing, use separate matching short scopes for the same-tool 0.1.18 baseline and the 0.1.19 candidate. Copy the original `performance-check-ec607a9a5ae54336a8a0826b8ec33708/oracle.json` into the sibling evidence directory. The runner checks its exact SHA256 and holds it read-only, and the oracle requires the short candidate and the fixed run to satisfy the stricter of the frozen original and current comparison limits.
+
+```powershell
+pwsh -NoProfile -File tools/data-qualification/performance-check/run.ps1 -ScopeId performance-check-<long 32 hex> -Mode fixed-long -BaselineScopeId performance-check-<current baseline 32 hex> -CurrentCandidateScopeId performance-check-<candidate 32 hex> -CurrentCandidateOracleSha256 <SHA256> -RecordSnapshotTiming
+```
+
+The optional timing captures ten setup snapshots and all 119 scheduled interactions. The full snapshot still returns through the normal bridge, and the original end-to-end measurement still includes every boundary. The extra clock values are diagnostic evidence and are never subtracted from a formal metric.
+
 Use another fresh scope for the single bounded turnover sequence:
 
 ```powershell

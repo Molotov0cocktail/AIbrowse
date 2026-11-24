@@ -116,6 +116,36 @@ function finiteNonnegative(value: number, label: string): void {
   if (!Number.isFinite(value) || value < 0) throw new Error(`${label}无效`);
 }
 
+export function enforceFrozenPerformanceLimits(
+  current: Readonly<Record<string, unknown>>,
+  frozen: Readonly<Record<string, unknown>>,
+  observed: Readonly<Record<string, number>>,
+): Record<string, number> {
+  const names = Object.keys(frozen);
+  if (
+    names.length === 0 ||
+    names.length !== Object.keys(current).length ||
+    names.length !== Object.keys(observed).length
+  )
+    throw new Error('冻结交互门集合错绑');
+
+  return Object.fromEntries(
+    names.map((name) => {
+      const previous = frozen[name];
+      const latest = current[name];
+      const p95 = observed[name];
+      if (typeof previous !== 'number' || typeof latest !== 'number' || p95 === undefined)
+        throw new Error(`${name}冻结交互门缺失`);
+      finiteNonnegative(previous, `${name}旧交互门`);
+      finiteNonnegative(latest, `${name}当前交互门`);
+      finiteNonnegative(p95, `${name}短场p95`);
+      const limit = Math.min(previous, latest);
+      if (p95 > limit) throw new Error(`${name}短场冻结交互门失败`);
+      return [name, limit];
+    }),
+  );
+}
+
 export function percentile(values: readonly number[], ratio: number): number {
   if (values.length === 0 || !Number.isFinite(ratio) || ratio <= 0 || ratio > 1) {
     throw new Error('指标样本或分位无效');

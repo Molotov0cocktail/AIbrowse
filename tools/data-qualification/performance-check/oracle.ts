@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import {
+  enforceFrozenPerformanceLimits,
   fixedIdentityTreeGrowth,
   fixedTopologyGrowth,
   percentile,
@@ -119,7 +120,7 @@ function validateCurrentCandidateReference(
   baseline: JsonObject,
   baselineReport: JsonObject,
   currentBinding: JsonObject,
-): void {
+): JsonObject {
   const selected = object(control.currentCandidate, '当前候选引用');
   const shortScopeId = selected.scopeId;
   if (
@@ -172,8 +173,11 @@ function validateCurrentCandidateReference(
     )
   )
     throw new Error('长性能复验与已通过的短候选不匹配');
+  return shortOracle;
 }
 
+const FROZEN_BASELINE_SCOPE = 'performance-check-ec607a9a5ae54336a8a0826b8ec33708';
+const FROZEN_BASELINE_SHA = '670ebdd0b80fc5129a3002e5927f0fc949cd23cbdba42563680e5520d75fc3cb';
 const SUPPLEMENT_BASELINE_SCOPE = 'performance-check-c8e3852d7c5e4e54b92b171652ba6f48';
 const SUPPLEMENT_BASELINE_SHA = 'bd04e914df32a4661f2ba54216767ac4a1821278f4c0334ee3ed3bd9d49ad0ba';
 const SUPPLEMENT_REVIEW_RELATIVE =
@@ -558,6 +562,7 @@ function baselineOracle(): JsonObject {
 function referenceThresholds(control: JsonObject): {
   scopeId: string;
   thresholds: JsonObject;
+  frozenScopeId?: string;
 } {
   const baseline = object(control.baseline, 'baseline引用');
   if (
@@ -569,10 +574,56 @@ function referenceThresholds(control: JsonObject): {
   const baselineReport = object(baseline.report, 'baseline报告');
   if (baselineReport.verdict !== 'PASS' || baselineReport.mode !== 'baseline')
     throw new Error('baseline报告无效');
+  const currentThresholds = object(baselineReport.thresholds, 'baseline阈值');
   const currentBinding = buildBinding();
+  if (
+    control.recordSnapshotTiming !== undefined &&
+    (control.recordSnapshotTiming !== true ||
+      control.mode !== 'fixed-long' ||
+      control.currentCandidate === undefined)
+  )
+    throw new Error('正式时延记录控制无效');
   if (['fixed-long', 'turnover'].includes(String(control.mode))) {
     if (control.currentCandidate !== undefined) {
-      validateCurrentCandidateReference(control, baseline, baselineReport, currentBinding);
+      const shortOracle = validateCurrentCandidateReference(
+        control,
+        baseline,
+        baselineReport,
+        currentBinding,
+      );
+      if (control.recordSnapshotTiming === true) {
+        if (baseline.scopeId === FROZEN_BASELINE_SCOPE || basename(scope) === FROZEN_BASELINE_SCOPE)
+          throw new Error('当前比较与冻结基线的场次重合');
+        const current = readCurrentEvidence(
+          join(dirname(scope), baseline.scopeId, 'oracle.json'),
+          baseline.sha256,
+          64 * 1024,
+        );
+        if (!sameBinding(current, baselineReport)) throw new Error('当前baseline原件与报告错绑');
+        const frozen = readCurrentEvidence(
+          join(dirname(scope), FROZEN_BASELINE_SCOPE, 'oracle.json'),
+          FROZEN_BASELINE_SHA,
+          64 * 1024,
+        );
+        if (frozen.verdict !== 'PASS' || frozen.mode !== 'baseline')
+          throw new Error('冻结baseline报告无效');
+        const metrics = object(shortOracle.metrics, '短候选指标');
+        const observed = Object.fromEntries(
+          Object.entries(metrics).map(([name, metric]) => [
+            name,
+            finite(object(metric, name).p95, `${name}.p95`),
+          ]),
+        );
+        return {
+          scopeId: baseline.scopeId,
+          frozenScopeId: FROZEN_BASELINE_SCOPE,
+          thresholds: enforceFrozenPerformanceLimits(
+            currentThresholds,
+            object(frozen.thresholds, '冻结baseline阈值'),
+            observed,
+          ),
+        };
+      }
     } else {
       if (
         baseline.scopeId !== SUPPLEMENT_BASELINE_SCOPE ||
@@ -588,7 +639,7 @@ function referenceThresholds(control: JsonObject): {
   }
   return {
     scopeId: baseline.scopeId,
-    thresholds: object(baselineReport.thresholds, 'baseline阈值'),
+    thresholds: currentThresholds,
   };
 }
 
@@ -609,8 +660,8 @@ try {
       control.currentCandidate === undefined
     )
       throw new Error('当前长时性能预检控制无效');
-    referenceThresholds(control);
-    report = { version: 1, verdict: 'BOUND', actual: false };
+    const reference = referenceThresholds(control);
+    report = { version: 1, verdict: 'BOUND', actual: false, ...reference };
   } else if (control.mode === 'baseline') {
     report = baselineOracle();
   } else if (control.mode === 'candidate') {
@@ -768,8 +819,9 @@ try {
     const long = control.mode === 'long';
     const fixedLong = control.mode === 'fixed-long';
     const turnover = control.mode === 'turnover';
-    if (long || fixedLong || turnover) {
-      const thresholds = referenceThresholds(control).thresholds;
+    const reference = long || fixedLong || turnover ? referenceThresholds(control) : null;
+    if (reference !== null) {
+      const { thresholds } = reference;
       if (startupMs > finite(thresholds.startup, '启动相对门'))
         throw new Error('启动相对回归门失败');
       const created = array(runtime.createLatencies, '新Tab候选').map((value, index) =>
@@ -1108,6 +1160,7 @@ try {
       growth: fixedGrowth ?? legacyGrowth,
       turnover: resolvedTurnover,
       buildBinding: buildBinding(),
+      ...(reference?.frozenScopeId !== undefined ? { reference } : {}),
       omitted: {
         provider: runtime.provider,
         research: runtime.research,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  enforceFrozenPerformanceLimits,
   fixedIdentityTreeGrowth,
   fixedTopologyGrowth,
   percentile,
@@ -14,6 +15,26 @@ import {
 } from './metric-oracle';
 
 describe('performance metric oracle', () => {
+  it('keeps both prior and current performance caps without losing a short-run metric', () => {
+    const frozen = { startup: 30, snapshotDom1: 24 };
+    const current = { startup: 22, snapshotDom1: 45 };
+    expect(
+      enforceFrozenPerformanceLimits(current, frozen, { startup: 22, snapshotDom1: 24 }),
+    ).toEqual({ startup: 22, snapshotDom1: 24 });
+    expect(() =>
+      enforceFrozenPerformanceLimits(current, frozen, { startup: 22, snapshotDom1: 25 }),
+    ).toThrow('snapshotDom1短场冻结交互门失败');
+    expect(() =>
+      enforceFrozenPerformanceLimits(current, frozen, { startup: 23, snapshotDom1: 24 }),
+    ).toThrow('startup短场冻结交互门失败');
+    expect(() =>
+      enforceFrozenPerformanceLimits(current, frozen, { startup: 22, snapshotDom2: 24 }),
+    ).toThrow('snapshotDom1冻结交互门缺失');
+    expect(() =>
+      enforceFrozenPerformanceLimits(current, frozen, { startup: 22, snapshotDom1: -1 }),
+    ).toThrow('snapshotDom1短场p95无效');
+  });
+
   it('allows only the ten baseline-bound dependency sources', () => {
     const dependencySources = Object.fromEntries(
       SUPPLEMENT_BASELINE_DEPENDENCY_PATHS.map((name, index) => [
