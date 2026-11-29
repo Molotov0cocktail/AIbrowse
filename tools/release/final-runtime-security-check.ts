@@ -60,7 +60,7 @@ export function whitespaceMutation(bytes: Buffer, offset: number): Buffer {
   return result;
 }
 
-function boundFile(path: string, expected?: string, maximum = 1024 * 1024): Buffer {
+export function boundFile(path: string, expected?: string, maximum = 1024 * 1024): Buffer {
   const before = lstatSync(path, { bigint: true });
   assert(before.isFile() && !before.isSymbolicLink() && before.nlink === 1n);
   assert(before.size >= 1n && before.size <= BigInt(maximum));
@@ -78,7 +78,7 @@ function boundFile(path: string, expected?: string, maximum = 1024 * 1024): Buff
   return bytes;
 }
 
-function payload(root: string): { path: string; bytes: number; sha256: string }[] {
+export function payload(root: string): { path: string; bytes: number; sha256: string }[] {
   const result: { path: string; bytes: number; sha256: string }[] = [];
   let total = 0;
   const visit = (directory: string): void => {
