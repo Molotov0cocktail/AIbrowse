@@ -5,7 +5,8 @@
   [string]$CandidateRoot,
   [ValidateSet('cancel', 'install', 'upgrade', 'running-reject', 'uninstall', 'reinstall', 'final-uninstall')][string]$Step = 'cancel',
   [string]$ManifestSha256,
-  [string]$RunnerSha256
+  [string]$RunnerSha256,
+  [switch]$CurrentInternalPair
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -118,10 +119,16 @@ $programFiles = [Environment]::GetFolderPath('ProgramFiles')
 $protectedRoot = Join-Path $programFiles ('AIbrowse Product Review ' + $scopeId.Substring(12))
 $installRoot = Join-Path $programFiles 'AIbrowse'
 $steps = @('cancel', 'install', 'upgrade', 'running-reject', 'uninstall', 'reinstall', 'final-uninstall')
+Require (!$CurrentInternalPair -or $Action -eq 'Prepare') '当前选包开关仅用于只读准备'
 if ($Action -eq 'Prepare') {
   Require (!(Test-Path -LiteralPath $scopePath)) '证据 scope 必须尚不存在'
   $packages = @()
-  foreach ($pair in @(@('reference', '0.1.0', $ReferenceRoot), @('candidate', '0.1.1', $CandidateRoot))) {
+  $versions = if ($CurrentInternalPair) { @('0.1.18', '0.1.19') } else { @('0.1.0', '0.1.1') }
+  $provenancePins = @{
+    '0.1.18' = '8bb106cf64ecc3ad92df8c13b6ec5bc62c7458ce63abfa375c5f7c8af70e66bb'
+    '0.1.19' = '84ba982179ae3ce2871217f4f79656126db34a7bcd6547fab4bf3eceebecf495'
+  }
+  foreach ($pair in @(@('reference', $versions[0], $ReferenceRoot), @('candidate', $versions[1], $CandidateRoot))) {
     $root = [IO.Path]::GetFullPath($pair[2]); No-Links $root
     $manifestPath = Join-Path $root 'installer-build.json'; $manifestHash = Digest $manifestPath
     $build = Read-BoundJson $manifestPath $manifestHash
@@ -136,6 +143,9 @@ if ($Action -eq 'Prepare') {
       $artifacts[$kind] = [ordered]@{ path = $path; bytes = $entry.bytes; sha256 = $entry.sha256 }
     }
     $provenancePath = Join-Path $root 'build-provenance.json'; $provenanceHash = Digest $provenancePath
+    if ($CurrentInternalPair) {
+      Require ($provenanceHash -ceq $provenancePins[$pair[1]]) '当前内部选包构建身份不符'
+    }
     $provenance = Read-BoundJson $provenancePath $provenanceHash
     Require ($provenance.schemaVersion -eq 1 -and $provenance.installer.sha256 -ceq $artifacts.exe.sha256 -and $provenance.msi.sha256 -ceq $artifacts.msi.sha256 -and $provenance.installerBuild.sha256 -ceq $manifestHash) '构建 provenance 与实际两包/安装清单不闭合'
     $msi = Read-Msi $artifacts.msi.path
@@ -156,7 +166,9 @@ if ($Action -eq 'Prepare') {
     Require ($left.Count -eq 1 -and $right.Count -eq 1 -and $left[0].sha256 -ceq $right[0].sha256) ('安装机制来源变化需先独审差量：' + $name)
   }
   [void][IO.Directory]::CreateDirectory($scopePath)
-  Save-Json $scopePath 'manifest.json' ([ordered]@{ schema = 1; scopeId = $scopeId; createdUtc = [DateTime]::UtcNow.ToString('O'); runnerSha256 = (Digest $PSCommandPath); identity = '69F81EEA-69A7-4E92-A794-B882158DE0D9'; packages = $packages; budget = [ordered]@{ maximumTransactions = 6; secondsPerTransaction = 180; priorMechanismTransactions = 19 }; profileAccess = 'none'; sequence = $steps })
+  $manifestValue = [ordered]@{ schema = 1; scopeId = $scopeId; createdUtc = [DateTime]::UtcNow.ToString('O'); runnerSha256 = (Digest $PSCommandPath); identity = '69F81EEA-69A7-4E92-A794-B882158DE0D9'; packages = $packages; budget = [ordered]@{ maximumTransactions = 6; secondsPerTransaction = 180; priorMechanismTransactions = 19 }; profileAccess = 'none'; sequence = $steps }
+  if ($CurrentInternalPair) { $manifestValue.readOnlyCurrentPair = $true }
+  Save-Json $scopePath 'manifest.json' $manifestValue
   Write-Output ('准备完成，未提权/安装。Manifest SHA256=' + (Digest (Join-Path $scopePath 'manifest.json')))
   Write-Output ('Runner SHA256=' + (Digest $PSCommandPath))
   return
@@ -165,6 +177,10 @@ Require ($ManifestSha256 -cmatch '^[a-f0-9]{64}$' -and $RunnerSha256 -cmatch '^[
 Require ((Digest $PSCommandPath) -ceq $RunnerSha256) 'runner 摘要漂移'
 $manifest = Read-BoundJson (Join-Path $scopePath 'manifest.json') $ManifestSha256
 Require ($manifest.schema -eq 1 -and $manifest.scopeId -ceq $scopeId -and $manifest.runnerSha256 -ceq $RunnerSha256 -and $manifest.identity -ceq '69F81EEA-69A7-4E92-A794-B882158DE0D9' -and $manifest.budget.maximumTransactions -eq 6 -and $manifest.budget.secondsPerTransaction -eq 180 -and $manifest.packages.Count -eq 2) '矩阵固定合同不匹配'
+if ($manifest.PSObject.Properties.Match('readOnlyCurrentPair').Count -gt 0 -or
+    @($manifest.packages | Where-Object version -In @('0.1.18', '0.1.19')).Count -ne 0) {
+  Require ($Action -eq 'Snapshot') '当前选包仅允许使用旧矩阵的只读快照'
+}
 if ($Action -eq 'Launch') {
   # Only this inline code crosses UAC. Authenticated script bytes are written atomically
   # into a new protected directory; no privileged execution occurs from the workspace.
