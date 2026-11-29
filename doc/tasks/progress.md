@@ -2,9 +2,322 @@
 
 > 唯一进度源。历史放Git/原始证据；不再逐轮累积开发日记。风险编号不重排、不复用。
 
-## 当前结论（2026-11-24）
+## 当前结论（2026-11-30）
 
-### 当前任务与后继
+### 0.1.19 内部交付已验收
+
+- 新独立 Stage Auditor 对选包 `4081a0476b7f196cf5adc36082f364ced2424e56` 给出 **GO / PASS**，Stage 7 的 E1–E6 已按
+  本机 Windows x64 未签名内测和手动升级范围关闭。9,877 项全量测试通过、48 项跳过，类型、lint、格式及构建通过。
+  已确认的翻译缺口、真实服务及导出原件见本节和翻译执行 §33。T46 继续遵循用户对此包的限定裁决。
+- `output/` 已选入上述第一份通过构建。`win-unpacked/` 75 个文件、两个安装器、`build-provenance.json` 和
+  `installer-build.json` 均逐项复验。清单 SHA `84ba982179ae3ce2871217f4f79656126db34a7bcd6547fab4bf3eceebecf495`。
+  切换回执 `log/stage7-e6/selected-output-36ca6dd5a00b48a990c3ba74634fbba9.json`，SHA
+  `935209c18082bf2f64954c3da739f1000a15d1929d371ea24f818b9388dc17bc`。旧0.1.18全目录逐文件验证后移存
+  `.local-dev/output-0.1.18-199445d-36ca6dd5a00b48a990c3ba74634fbba9/`。
+- 包装的两份完整应用载荷逐字相同；安装器封装身份及时间差继续保留，逐字比较仍失败。普通关闭保持异步，E4严格门
+  适用于实际验过的20次原句柄准入周转，原超时和已确认重叠保留。独立Windows、电池、外部Provider性能和CI仍未执行。
+  本包限本机内部使用。按用户授权在此收尾，Stage 8 未启动。
+
+### 本候选验收与证据
+
+- 2026-11-30用户裁决保留E4原门并继续修复。T46接受当前0.1.19选包 `4081a047…` 的限定内测覆盖，原长录音锚点失败、
+  连续多人和真公网直取缺证继续登记。此裁决限当前候选及已知缺口。阶段验收与选包交付仍需同包E4及独立审核通过。
+- E4 离线工具把关闭前绑定的原Job句柄实际通知加入既有20秒等待，保留独立的退休先后、5秒就绪和原相对门。
+  旧时钟换算在六个实际样本均偏早约15ms，正式周转改为夹验原生和应用QPC并使用保守边界；原失败保留。
+  原生子进程探针证实仅在原句柄通知后发布该身份回执。有界短表重读、常规及硬链接回执、时钟定域6个文件25项通过，
+  改动范围lint及PS AST通过。工具提交 `d347586…` 经新独审限定PASS，独立复验144个时钟端点和4个实际文件反例。
+  初版短基线 `4d3a17fa…` PASS，保留原先工具源码 `c37b389…`。回执读取加固后，以同工具启动新基线 `9aec9542…`、
+  选包短场 `80070f3b…`，再执行一次已登记的18分钟严格周转。普通应用文件应与选包范围的原普通构建逐字相同。
+  历史真实并存与两次超时继续保留，普通关闭语义以独立证据为准。
+- 最终工具基线 `9aec9542…`（oracle SHA `27f38db4…`）及选包短场 `80070f3b…`（oracle SHA `c3bc3605…`）均PASS。
+  新短场的八项均满足同期和旧冻结上限，首token p95 61.50ms，复算 `short-frozen-comparison.json` SHA `0032f7a5…`。
+  正式严格周转 `98aa7744…` 已启动，入口在 `.local-dev/rc19-turnover-proof-ade41deb/log/stage7-e4/`。
+  `native-gate-launch.json` 绑定两条短证据、工具 `d347586…` 和选包 `4081a047…`，20个普通应用文件逐字匹配原0.1.19构建。
+  正式场实际PASS。1,080,013.8825ms，20次确切原句柄先退出，扣夹验余量后最少早16.4631ms，47快照、真实退出0、
+  Job0、两writer退休，冷态三库28表及两会话满足原语义。同期及旧冻结五项中更严的门均过，独立阶段审核已复算。
+  oracle SHA `77c993ccc1f7bf1391fb45ae9bff70c3508a706f6246a278ec9cba39c687d51b`。
+- 新阶段审核发现同包E1动态篡改拒绝缺证，旧反例只属其它包。已核准只用排他副本补当前包两项反例。
+  内容副本保持实际ASAR头、原完整性摘要和成员范围，实际主入口全部换成同长度有效合成哨兵；裸目录副本仅含合成哨兵。
+  两场各用独立临时数据根，保持6秒/自然退出/Job0且须有对应原生分类。已限定独审PASS，本机原资料不读、不移。
+- E1 原始范围均在 `.local-dev/rc19-current-e1-ade41deb/log/stage7-e1/`。首次 `42d85f04…` 内容拒绝288ms、
+  exit1及Job0，空原生文件日志使原判定FAIL。标准流 `2d788ce7…` 内容拒绝1,041ms、应用exit1、Job0、哨兵未执行；
+  真实标准流同时给出两个完整成员SHA。原判定因文案错配FAIL，等字节复核 `content-native-classification.json` SHA `e1349a42…`。
+  裸目录 `debd4c1c…` 应用自然exit1、1,060ms、Job0、哨兵未执行，标准流未给原因，原分类FAIL保留。
+  同正常入口的原版Electron 43.8.4控制 `eb29cbf3…` 实际开启裸应用、1,477ms、exit0、Job0并写唯一哨兵，
+  回执SHA `06b0a886…`。候选有E5真实正常启动及本次两项拒绝，裸目录机理由实际正负控与候选静态fuse共同判定。
+- 用户本轮决定用当前 Windows 账户完成物理E5，可确认UAC。独立只读配对、保护暂存和冷态摘要工具已审限定PASS。
+  新场 `log/stage7-e5/product-msi-ceb6e654e8224c9e8a52f8d88cc9ac05/`，选包manifest SHA
+  `d4bf1e507095bfe0421bf31c50e8f9fcab0a018fc6887d36d31f85070f49d238`。真实初始机器无0.1.18/0.1.19注册、程序文件和快捷方式。
+  两版原生包已通过实际UAC复制到新的受保护目录，暂存子进程exit0。现有三个业务库和会话的 `cold-before-install.json`
+  摘要 `548ac72aa1a2cc7fab5cdd7175e6ebcb5b3586c3fffdf0371ec74c6833dc3c6e`，回执仅记录本地摘要和实体信息。
+- E5 同一实际场中，0.1.18首装退出0，35,575ms，75程序文件、注册/缓存、组件及两快捷方式全部匹配。首启前与首装前
+  三库/会话身份和摘要相同。普通安装版PID127236经正式UI输入唯一测试Source和托盘开启见证，用户从托盘正常退出后
+  冷态文件及布尔见证成立。0.1.19手动升级退出0，16,154ms，实际注册、MSI缓存、75文件/组件和两个快捷方式匹配；
+  首次启动前与升级前的数据根、三库、会话和设置身份及摘要全部相同。普通0.1.19 PID120324从界面读回测试Source和设置，
+  文章、字幕文件、音频转写和PDF入口可用。运行拒绝实际1603/2,310ms，前后安装态相同且原普通进程仍存活；
+  初版只接受晚期占用动作的判定FAIL保留，独审从固定MSI、实际原生日志及控制流判定为早期 `CheckRemove`。现有原件
+  只读复核，理由和通过另有回执，无额外事务。原托盘行为已由正式UI恢复，PID120324实际正常exit0。
+  正常卸载、同包重装和最终卸载均exit0，分别3,009、10,842、4,895ms。重装后正式UI读回同一测试Source及原托盘设置，
+  PID136592实际exit0。每个安装器冷态边界数据的实体和摘要一致；重装后正常应用首启仅Watch库摘要变化，先前逐字假设失败保留，
+  原生进程窗内只读核出一次正常启动reconciliation审计，证据为 `reinstall-startup-watch-audit.json`。最终机器零关联注册、
+  程序文件和快捷方式，冷态最终摘要 `8d65b6221efc14e8a48c51798db9e4fa7cfe9e233b8c1cb4c7a251baa333488e`。
+  新独立E5实际审查限定PASS，重算五组冷态边界及六事务全量文件与组件状态。首装参考版托盘退出仅观察精确进程消失并取得冷态，
+  其数值退出码未留；两次新版均有实际exit0。托盘恢复为初始关闭行为，设置文件是后写入的显式关闭值。
+  通用验收源码及本轮适用合同保存于隔离工具提交 `8b6d7112cf910b39d2b85088549f0817d7197117`，产物仍绑定原选包提交，
+  物理原件和用户资料保持本机受控位置。
+- `1016395627ed45b2898c45006c3d7647` 固定两小时正式场实际 PASS，7,200,017.879ms、129次快照、
+  15个固定实体、660个暖机后采样点。RSS 6.50MiB/h、private 10.41MiB/h、句柄41.91/h，都在原门内。
+  Job实际归零、精确根句柄已通知且exit0，四域冷态通过。原件在 `.local-dev/rc19-latency-boundary-ade41deb/log/stage7-e4/` 相同scope，
+  运行回执在 `.local-dev/rc19f-proof-ade41deb/e4-terminal-fixed-long-run.txt`。
+- 当前冻结提交首轮周转 `9c073be2…` 在绑定预检停止，未建场或启动产品。普通构建主入口仅诊断导出的一处Git构建标识
+  由 `e721ec2…` 变为 `4081a04…`，其余制品、615项来源和运行时不变。预检FAIL原件留存，逐字绑定继续使用。
+  独审复算固定场DOM0/1/2 p95 9.14/12.23/13.59ms、15个同一实体和完整四域原件，确认诊断标识仅由用户显式生成诊断预览读取。
+  已限定复用固定场性能、退出和冷态证据。原普通包ID与发行包运行需各自核对。
+  以冻结提交补短场 `032366fa…` 在合成准备退出触发 `SampleRetireWait`，完整PID表缺席的已持有子进程句柄返回 `WAIT_TIMEOUT`。
+  监督器结束后Job实际归零且精确根句柄已通知，exit92；七个短场进程和正式周转均未开始。保留两场，准备修复观察器。
+  一次生命期观测周期内的缺席确认已在隔离树取得旧实现红态、后继五文件23项绿态，整份C#实际编译通过。
+  `e4-native-retire-window-{red,green}.txt` 保存判别性反例，正式时长、资源、准确退役时钟及周转顺序门保持。
+  该工具的实际可行性在 `f1f2e997…` 的准备复现同一事件。精确原句柄100ms仍为WAIT_TIMEOUT，原生Job已归零、根已通知、
+  exit92。原件SHA `551012cfdad4d906e073c235a8cf46bac37b4ede1a841c64646c5faa85519f5d`；未开始任何七进程短场或正式周转。
+  一次同产品诊断 `3c5c54f3…` 在缺席分支直接记录原句柄创建时刻、Job成员关系、退出状态和可脱敏分类。
+  该scope合成准备及主诊断实际PASS，持续300,009.214ms，Job0、根句柄已通知、exit0，固定14快照、31资源点。
+  对照短场 `f4e6f03d…` 在准备复现 `WAIT_TIMEOUT`，同一个原句柄随后实际创建时间匹配、原Job成员为真、退出码0、
+  Job活动数0，类别Electron，进程确实正常结束。命令原件仍FAIL。后继改为列表与仍有确切原生归属的原句柄并集，正常
+  结束共用原截止逐个证实留存句柄，资源读取竞态和原绝对限额见正式E4。定域5文件23项及整C#编译已通过。独审限定PASS，
+  另复验3文件18项，抽取实装采样和终态代码做25组反例，并核完整C#编译。新实机可行性 `7537a9d2…` PASS，主Job缺席退出
+  实际确认15次，根句柄已通知、exit0及Job0；oracle SHA `6e6b72ab9bf57505590dcfbbc9459768133828c7a112e73ab20e8a3a85b09f01`。
+  首个基线 `8db48ba6…` 在共享PowerShell加载同名C#类型时停止，控制文件与命令失败回执保留，未启动应用。改为每场独立
+  PowerShell进程，七进程新基线 `1ca76f5a…` 和选包七进程 `ff71d986…` 均exit0/PASS，各8个含准备的Job实际归零、
+  精确根已通知且exit0。新候选首token 71.70ms低于同期门99.68ms；另加的旧冻结交叉检查高于旧67.76ms，
+  当代参考首token由旧39.80ms变为66.40ms，无法将差异归因到产品。其它七项均低于双门。交叉检查返回失败，
+  `e4-retained-exact-short-frozen-comparison.json` 留存合并回执。独审逐项复算并确认双门原只适用于附记录的固定长场。
+  正式周转 `f928e672…` 按原同期门执行一次。其实际覆盖的启动、建Tab和DOM0/1/2另对两组较严上限复算，预定
+  分别为2,220.73244、267.07292、22.70660、23.74664、25.15556ms。周转未测首token、搜索和Research。
+- `f928e672…` 正式周转exit1/FAIL。通过了绑定与合成准备，实际运行约16分钟时计时器报“动作绝对期限耗尽”。原始
+  `runtime-failure.json` SHA `4c67895be4c5a38850b54c1003ba0aab15d4a308da3ab303e6aa3c6d78165334`，未生成完整
+  `runtime-result.json`，因此没有正式20项身份、严格退休顺序和冷态结论。正常日志可查到第20次创建后的快照，正在据时间轴定位。
+  此后监督器收到原生成功但assigned=6、count=5的成员表并拒绝，根等待258、原句柄所有权保留，原生回执SHA
+  `d3485cf1e3b78a2cab0bd1809d661286e2aeda59821f7e0697d0568e94921597`。失败返回后从机器单独核原37个PID与创建时刻，
+  无记录中的实体仍存活。这项事后核对不能补授正式Job0或writer退役。原oracle SHA `982df325bac0b53fb5cb3801e784dd39d293bf2cb435ef9252b5106950657bbf`。
+  当前停止自动重测，保留普通日志、运行失败、原生采样及原判定。当前选包仍待E4关闭和新独立阶段审核。
+  窄监督器补丁按Windows结构契约用首轮成功短表触发原一次扩容，红态及5文件20项绿态、整C#编译和限定独审通过。
+  复查普通日志和动作间隔指向第16次定时交互槽5第二代，原件仍不足以识别具体阻塞边界。失败原生回执的exit0字段未赋值，
+  不能当作真实退出码，主writer仍在失败账本。
+  新5分钟诊断 `b342e75b…` 实际300,025.70ms、20次完成、46条快照、Job0且根精确通知/exit0、诊断oracle PASS。
+  最后动作在同一槽5第二代先前快照后224.793秒，重新激活2.582ms、端到端快照9.923ms、隔离采集5.720ms，未重现原超时。
+  独立对两组更严上限复算启动/建Tab/三类快照均在限。20个旧实体均在下一轮前证实退出，严格`retiredObserved <= createStarted`为0/20，
+  观察差43.258–136.401ms，9条旧实体资源样本时间晚于创建开始。不能将差异全部归于观测，也不能补授18分钟正式门。
+  `.local-dev/rc19f-proof-ade41deb/e4-turnover-target-facts.json` 的状态对应该五分钟feasibility oracle。
+  审核后的原生验收差量和定位工具分别保存于隔离提交 `14e43b20ba95765ac483712de066b2327959ee1d`、
+  `ff204e75b9037db09cc7cca528905535fe45f6b5`，相对选包无产品或打包输入改动。未授新候选整体验收。
+- T46补充本机英语听写复用同一段5.36秒PCM，初次NoAudio失败保留。一次调用后继原件 `desktop-english-anchor-8111161b…`
+  取得另一引擎的单数 `hand`，置信度0.3888且存在其它识别错误，不能作为人工真值。AMI `ES2012a` 官方混音的固定范围
+  GET返回403、0字节，按原条件停止，未取标注或调用转写。两项均在 `log/stt-assessment-20261107/`，未影响原连续朗读失败。
+  简易替代 `ucsb-sbc034-b2c4d16a…` 的固定WAV请求未取得HTTP状态、下载0字节，按条件停。三域各一次按选包的产品解析，
+  皆为保留地址，零HTTP，`public-wave-resolver-qualification-20261129.json` 保留分类。真实多人、公网直取及原朗读锚点仍待实际条件或用户裁决。
+- 用户随后要求先定位E4与T46的问题再裁决，验收门保持。`public-wave-tunnel-cause-20261129.json` 核 `wpt.live` 的198.18地址
+  实机走正在运行的Mihomo隧道，产品在HTTP前正确拒绝。`source-transport-cause-20261129.json` 的原URL受控探针复现TalkBank
+  `ResponseEnded`，AMI音轨返回206。一次原范围复验在30秒收到1,103,886有效前缀字节后达截止。前缀存在完整PCM帧，
+  原官方独立标注GET返回403，仍无法构建有权威时间及说话人标签的合格窗。本机音频引擎的单数原始输出早于分块投影与SRT保存，
+  原录音究竟是单数还是弱化的复数仍未获独立人工真值。原件均在 `log/stt-assessment-20261107/`，保留下载失败和预算。
+- E4 同一候选原节奏单次因果诊断 `d09b3514…` 已启动，正式差量见E4任务。动作阶段和精确句柄QPC证据均为只读测试测量。
+  独审发现失败回执遗漏已发生周转与当时快照边界，修复后独立复核14个反例通过。钟夹验 `e4-cross-process-qpc-check.json`
+  确认本机10MHz的Windows计时和实际Electron Node/libuv对应，完整应用制品只变诊断bootstrap，产品文件及Electron与原场同摘要。
+  原节奏诊断实际在296,221.561ms、第五次完成之后停止。槽5第一代创建返回，`new-tab-ready` 五秒仍未出现ready。
+  程序日志创建与独立合成浏览历史绑定，主文档于其后149ms内提交，已持久化正确标题。证据 `e4-turnover-cause-history-commit.json`。
+  原句柄QPC确认槽0及槽5旧实体在创建后至少41.15ms与18,723.28ms仍未通知。其它四个候选区间不判先后。
+  源码机制为Chromium可在物理退出前通知逻辑离开，Electron据通知移除指标登记。新已完成与pending夹验见
+  `e4-turnover-cause-facts.json` SHA `30bfe231e83085ad3bb8047b1f5a4c590722e5e9e592ffb1e345350a6fdbd376`。
+  后续关闭时原生32和128槽均成功短表 `Assigned=1 Count=0`，原生回执仍FAIL。精确根已通知、exit91、Job0，产品正常退出证明沿用各自正例。
+  该场未到原先968秒故障，原超时根因未知。针对主文档提交后的新未就绪，单次原前六次周转、300秒 `bb111350…` 分段诊断已启动。
+  新分段诊断实测300,011.04ms，六次及四次分钟交互完成，112条事件，槽5第一代加载完成121.62ms、创建至快照142.02ms。
+  原新建未就绪未重现。Job0、根精确通知exit0、两writer已退，诊断oracle PASS。六个QPC顺序区间仍不判定。
+  `e4-navigation-cause-facts.json` 绑定运行、原生及oracle。停止按这两条路线重测。正式E4保持开放，待用户裁决后继路线。
+  原节奏和导航分段的验收工具分别保存为隔离提交 `bd7b7bee4f75ece0309824714f03deee7c34acaf`、
+  `91e2697418d74ae2116d6fa0883b63b67a51b986`。两树代码收尾干净，选包源和包身份保持原提交。
+- T46 对等单复数限定语法实测0.93885/0.93487，近似并列。分块前的原始引擎第二块已是单数，可定位差异于识别阶段。
+  录音真值仍须独立听证。经本机现存Mihomo HTTP代理对原AMI标注做单一头部探针，仍为Apache 403，零正文。
+  到此停止换取多人样本，沿用已有房间录音前缀及失败清单，不把无标注片段用作质量通过。
+- 最新0.1.19待验包绑定 `4081a0476b7f196cf5adc36082f364ced2424e56`，完整程序、安装器及构建身份在
+  `.local-dev/rc19-latency-boundary-ade41deb/release/`，第二干净构建在 `.local-dev/rc19-terminal-release-b-ade41deb/release/`。
+  75个程序文件和69个ASAR成员逐字相同。主EXE `728477b4e0ec69eeaec834b3816cb5749b9f2697c67b490db30bde00119810b3`，
+  ASAR `b54ada69ee298043b5476ee47c27b166c6d47e22b90a17831d2c932fa44ce6c8`，MSI
+  `44d495d94a90ee6fae94411c81f1350084a67fbe2e84e6def7df91f299401edb`。比较器源、输入、载荷为真，仅安装器、
+  MSI和安装器构建记录摘要不同，逐字安装器比较exit1保留。两构建静态包验证通过，发布身份、签名状态和x64 MSI升级配对
+  原件在 `.local-dev/rc19f-proof-ade41deb/ocr-audio-release-*` 与 `ocr-audio-e5-*`。新包实际E5和当前 `output/` 见本节顶部。
+- 前一0.1.19待验包绑定 `2345a23ae6c70b4df2cc672617110757e04c71d8`，运行文件和安装器在
+  `.local-dev/rc19-vertical-pkg-a-ade41deb/release/`，独立第二构建为 `rc19-vertical-pkg-b-ade41deb/release/`。
+  75个程序文件及69个ASAR成员逐字相同。主EXE `7062611488989e488fea03e87b54a65564b502e8d8d131e3308725bebe25ba04`，
+  ASAR `0bb5b7103c555eff6e2e1019ac10ce5464fc8717e581985f1143fba637f779fe`，MSI
+  `8fab1ac09bfc28b534834f7b66fb80f799e34b13389b77ffa181cd879e82c8c1`。未签名和只读升级配对分别见
+  `.local-dev/rc19f-proof-ade41deb/vertical-release-identities.json`、`vertical-msi-pair-static.json`。9项真实普通UI和preload
+  与发行ASAR精确绑定，同前包相比唯一变化的ASAR成员是主入口。该前一版本预审时 `output/` 仍为0.1.18。
+- 前一候选 `2345a23a…` 的独立审核关闭了静态发行、普通桌面、全量质量和正式短性能范围，保留当时的整体 **BLOCKED**、
+  E4 **REPAIR** 和 E5 **BLOCKED**。当前选包的独立阶段结论及后继原件见本节顶部。
+- 性能监督器工具修订 `92fd05c9ed0055737855bc1722e081ce5c03ea41` 独审限定PASS，8种退役时序与超限反例通过。
+  同产品新五分钟原件在 `.local-dev/rc19-sample-retire-ade41deb/log/stage7-e4/performance-check-f4c5ba1de0e7471e9b65b92ceba579c0/`。
+  合成准备和300,018ms诊断均为PASS，主Job记录17个身份、活动数归零、精确根句柄WAIT_OBJECT_0、exit0、写者退役。
+  20个动作经10个固定标签比较，采集后驻留增量比空等的配对中位数490KiB，DOM1正式负载交互的三个诊断样本中位数3.344ms。
+  复算与摘要见 `.local-dev/rc19f-proof-ade41deb/e4-sample-retirement-diagnostic.json`。历史FAIL和退役分支未知原因保留。
+  此证据不关闭E4固定长场或周转门。
+- 快照备选 `e8898df3c95e7d03e23fa0537911527b8b531b47` 仅在隔离工作树。类型、定域lint、格式、普通构建、31文件
+  502项测试及独立安全/隐私/并发复验通过。与原产品使用同一监督器、同一负载的五分钟原件
+  `.local-dev/rc19-document-collector-ade41deb/log/stage7-e4/performance-check-7ab06992b3514f75a152ec7fbe1ff331/`
+  运行300,029ms且Job归零、精确根句柄已通知、exit0。DOM1三项热交互中位数3.344降至2.755ms，驻留配对差490降至392KiB，
+  低于预先规定的25%改善入选门。备选未纳入待验包，保持E4 **REPAIR**。复算见
+  `.local-dev/rc19f-proof-ade41deb/e4-document-collector-pair.json`。
+- E4三条件工具 `50802cab9d4971b9b54d8a61cefba2a37bc9ff4a` 经独审限定通过。固定原件
+  `.local-dev/rc19-snapshot-phases-ade41deb/log/stage7-e4/performance-check-c0f66943dff442efa06a9d30b9ae706e/`
+  300,021ms、30点、10槽身份前后相同，Job实清、WAIT_OBJECT_0、exit0。直接采集仅返回布尔值与普通完整快照相对同槽空等的
+  驻留差中位数752/288KiB，实际完整路径在10槽均低。独审复算 `.local-dev/rc19f-proof-ade41deb/e4-snapshot-phases-facts.json`。
+  两组模板编译热度不同、页面种类与顺序耦合；先查renderer采集/编译，不量化IPC份额，不关闭原长时两项失败或周转。
+- E4表格采集备选 `1153d5acb6dc237fb01427b6429fb67707017763` 在隔离树完成红态、585项绿态、类型、lint、构建及静态语义独审。
+  `.local-dev/rc19-table-snapshot-ade41deb/log/stage7-e4/performance-check-b3cf38a0ccda4f95a429cc2ea82648cc/`
+  按同负载30点归零、根进程已通知且exit0，但DOM1中位数2.627→3.132ms，驻留差288→280KiB，备选未纳入。
+  `.local-dev/rc19f-proof-ade41deb/e4-table-snapshot-pair.json` 保留比较。复算原长场三次DOM1越限散于8、12、75分钟的
+  三个不同标签。DOM0另有474.9与1026.2ms的实测尾延迟，未判定共同原因。原件复算 `e4-long-tab-latency-by-slot.json`。
+- T52本机小字框后继 `01cdfaedadd7042d7a6469ec8d53ae4a307dd326` 的普通构建主入口
+  `35e314f3632945c1120c4cb8af5ae0216cde1fbd6b93ec542ac6554f63d7b6f1`。同一构建在
+  `.local-dev/rc19-small-ocr-ade41deb/log/translation-integration-20261107/` 的 `workspace-native-eyKaAY` 30/30、
+  `workspace-native-SL1yUQ` 29/29，均exit0、各9次本机替身、零外部请求。前者四行中英日文字和顺序正确，四框独立IoU
+  0.873/0.757/0.763/0.791；后者保持日文右列先读。两场合成漫画像素差一致，框外零变化。两场OCR均仅在确认后送原顺序文字。
+  小字框原型重算、原行为红态、定域35项绿态和构建见 `.local-dev/rc19f-proof-ade41deb/ocr-small-*`。
+  独审另22项定域与9组内存反例限定PASS。运行器后继 `c22715b…` 由环境注入模型目录，原主入口复验
+  `workspace-native-5Zwt7u` 30/30、exit0，精确裁片摘要和四框几何一致。该产品差量待并入最终同源全量和发行验收。
+- T46固定8条先在 `workspace-quality-3b18a222-e917-4097-868f-cf796aa83317` 第3条 `en_us-1510` 真实失败。
+  `log/stt-assessment-20261107/workspace-local-projection-16dc2334-e708-40ca-b6e9-4c109b8201ab/result.json`
+  复现原PCM完整7.92秒、CLI exit0/8.000秒及旧投影拒绝。 `c8e54b5512dcd76f3f544b80906434c7087d012c` 收紧本机末条到实际PCM上限，
+  聚焦红1/绿34，类型和lint通过。独审25项、2,952组边界及9组拒绝反例限定PASS。线上及其它边界继续严格核验。
+  `.local-dev/rc19-small-ocr-ade41deb/log/stt-assessment-20261107/workspace-quality-6a2f9d39-46c6-483b-9c8b-c8be94325c39/`
+  8/8真实转写和SRT保存重开，54.35秒，英/中/日误差分别12/78、19/79、7/127，零外部请求；这组固定朗读与原CLI质量相同。
+  同源桌面后继 `5b626a5211da7df121b8b21fe9a3cfac5bf78c47` 的普通构建主入口
+  `f1d9396781af2838df624ba027b7dce630c932fa162ebdf08f7859f492abb213`，原生 `workspace-native-bdkCMQ` 30/30、exit0。
+  使用同一7.92秒输入，原生取消后真实本机转写，SRT末端7.920秒且保存重开相同。8次其它受控本机替身，转写无外发。
+- `5b626a5…` 安静全量首轮 `.local-dev/rc19f-proof-ade41deb/ocr-audio-combined-full.txt` 687文件通过、10失败、
+  3跳过，9,790项通过/29失败/53跳过。失败堆栈显示固定Chrome 1.34.4原件目录缺失和两个Windows资格组缺少
+  `log/stage7-e2` 父目录。未改断言或超时门。旧原件从已核摘要的归档副本给独立测试进程使用，两个测试组自建父目录。
+  `df14e90fee70cb4c6cd512a9827f92bb24565809` 同产品归档夹具复验真实exit0，698文件通过、2跳过，
+  9,877项通过、48项跳过，732.33秒。命令和原件见 `.local-dev/rc19f-proof-ade41deb/ocr-audio-combined-archive-full.txt`，
+  同轮普通构建见 `ocr-audio-combined-archive-build.txt`。首轮失败回执保留。
+  同产品闭包的后继试验工具树完整类型、lint和格式实际exit0，原件在同目录 `ocr-audio-and-e4-{typecheck,lint,format-check}.txt`。
+- E4时延分段工具 `f1f33e4f02293f18a36a75c31c81bffd23267f61` 的隔离15分钟短场
+  `.local-dev/rc19-latency-boundary-ade41deb/log/stage7-e4/performance-check-4253982260a74443ba3688b2bb43fba6/` 完成。
+  静态独审、目标lint、节点侧类型和绑定构建通过。实际900,022ms，十槽稳定、24条计时、Job实清、根句柄已通知且exit0。
+  四条工作DOM1为4.153–5.135ms，未重现两小时慢尾。复算 `.local-dev/rc19f-proof-ade41deb/e4-latency-boundaries-facts.json`。
+  工具只记录原IPC、隔离提交/返回和UI应答时钟，正式时延与资源门保持。下一次固定长场先绑定同机同工具两个短场，
+  同时以新旧两组交互门中更严者判定，额外周期时钟仅诊断。正式结果见本节顶部。
+- 正式时延工具与双重回归门固定于 `4081a0476b7f196cf5adc36082f364ced2424e56`。本次未改产品闭包，
+  五文件23项聚焦通过，独审22组预检、8组采集和8组计数检查限定PASS。三场准备分别是0.1.18基线 `a1d9569b…`、
+  0.1.19短场 `488b5b1e…` 和固定长场 `10163956…`，已核同一13份验收工具、同一Electron x64。构建与测试原件见
+  `.local-dev/rc19f-proof-ade41deb/e4-terminal-*`。两场实际短场均exit0，7个冷进程各自Job0、根退出0，两个setup亦通过。
+  候选启动p95为1,395.92ms，建Tab为141.94ms，三类快照2.55/3.08/4.71ms，搜索15.94ms、首token32.90ms、Research
+  133.69ms。独审逐项复算全部低于双门，旧版394项以及候选短/长各615项来源摘要一致于各自清单，长场适用性限定PASS。
+  `10163956…` 双门预检 `BOUND`、记录和最终判定均见 `.local-dev/rc19f-proof-ade41deb/e4-terminal-fixed-long-run.txt`。
+- 本机长音频修复后的前一待验包绑定 `94f94b2c1107fffa6951603ed9dd49efa29aafaa`，目录
+  `.local-dev/rc19-audio-pending-ade41deb/release/`。第二构建在 `rc19-audio-r2-ade41deb/release/`，75个程序文件及69个ASAR
+  成员逐字相同。主EXE `b362cffa168ebdc73314048b50553dbc8461e4bb7bd72d3cf9a58a8d8dd9b3cf`，ASAR
+  `0060e978987a8ab614e6f65132e1e6206cf466bf39c1f1af95cd0b9ec0ffef3e`，MSI
+  `c3ce610fff0e3f47f9f26de5e6b362527ef5cdc400294d9534bc214fcd105f65`。未签名状态、静态包及MSI升级配对见
+  `.local-dev/rc19f-proof-ade41deb/quiet-final-package-compare.json` 和 `quiet-final-upgrade-pair-static.json`。
+  候选的离线检查后继 `23e45a25…`
+  已通过类型、lint、全文格式和普通构建。整轮测试证据在 `.local-dev/rc19f-proof-ade41deb/quiet-qa-full-regression.txt`。
+- `94f94b2…` 同源短性能 `performance-check-3a1aa5b07add41ce914b28ff11270300` exit0/PASS，启动p95 1,783ms、建Tab 155ms、
+  三类快照2.85/3.61/4.55ms、搜索16.79ms、首token 43.50ms、Research 138.55ms，全部达到基线阈值。
+  同源固定实体长场 `performance-check-9597f717e5a44e8da27d84b214d46efb` 运行7,200,008ms，真实Job exit0、
+  进程归零、写者退役。正式oracle exit1/FAIL，DOM1快照p95 27.989ms超过23.747ms。全量原样本另复算15个固定身份、
+  660个暖机后采样点，整树RSS增长27.375MiB/h超过24MiB/h，private 13.743MiB/h与句柄−1.152/h在限内。
+  三类快照、资源和分进程诊断见 `.local-dev/rc19f-proof-ade41deb/quiet-fixed-long-facts.json` 和
+  `quiet-fixed-long-diagnostic.json`。用原判定的冷态检查对新副本执行四域校验，`quiet-fixed-long-persistence-subcheck.json`
+  返回PASS，原性能回执摘要及FAIL不变。诊断窗 `quiet-fixed-long-timing-windows.json` 的RSS分段为50.39、27.01、10.09、
+  11.83MiB/h，DOM1的建场样本最大9.43ms、按分钟激活后的p95 27.989ms。分段用于定位，根因待证，正式周转及原场重跑停止。
+- `quiet-qa-full-regression.txt` 有9,857项通过、3失败、48跳过。三个失败均为同一性能判定VM夹具未提供 `node:crypto`，
+  离线后继 `eedb1034…` 只补真实摘要依赖。`quiet-qa-performance-port-regression.txt` 两文件28项通过，覆盖三个红态。
+  原始全量红态和未改验收阈值保留。
+- `94f94b2…` 的新独立阶段预审仍为 **BLOCKED**。两份实际ASAR 69项、guardian、9项相同的普通UI及preload已独核。
+  发行模块各258项，Stage8不在差量与发行闭包。独立终场补审确认两项性能越限，E4 **REPAIR**，整体 **BLOCKED**。
+  实机安装、包运行和升级数据保留待闭合。
+- 冻结产品 `94f94b2…` 的离线后继 `2cd5fc1…` 已重新完成单worker全量，696文件9,860项通过、2文件48项跳过。
+  原件 `.local-dev/rc19f-proof-ade41deb/quiet-qa-canvas-full.txt`。范围不含后继的纵列差量。
+- 0.1.19 首次完整冻结产品源码 `2203fb880b37181b943c6c81d4fc7c6e0a0074aa`，两份干净隔离构建精确复现75个程序文件、
+  69个ASAR条目。主EXE SHA256 `215745271b2d994ffa5d3ead777db7722a2af25b8f65f4ba1f790381a246ea68`，
+  ASAR `54a2261f6e89eb47ccbc608a4906cc8a301be51cbc48a4eadca88f3d6c2aef9d`。
+  该轮未签名程序、EXE包装器、MSI及构建身份保存于 `.local-dev/rc19f-ade41deb/release/`，第二份为 `rc19r-ade41deb/release/`。
+  `.local-dev/rc19f-proof-ade41deb/` 保存双构建、只读包核、未签名回执和MSI配对。0.1.18→0.1.19同UpgradeCode、不同ProductCode、
+  `x64;2052`、各75组件与文件，配对只读检查保留。
+- 冻结源码typecheck、lint通过。精确源全量9,852项通过、5失败、48跳过，原件 `full-regression.txt`。三个5秒测试超时，
+  一个封闭库根更换得到IO拒绝，一个旧签核Job固定原字节因Git换行标准化而失配。串行聚焦44通过，旧原资产全量组装仍超过5秒。
+  已于 `8f0bcadf0e07914bc1b646035e5d1d0eb19a5282` 修正一个历史测试排版并独核语法树相同，全文格式通过。
+  离线后继 `cad0ef8fe786f2cdf051aceebb7cd78d19cd1ce7` 保存旧审核Job的实际字节、给退役资产组装单测15秒观察窗，
+  按正常起始页行为重置旧冒烟的观测位置。回归及普通dev/production走查接续，已有失败原件全部保留。
+- `normal-full-regression.txt` 单worker整轮9,856通过、1失败、48跳过。历史Job固定原字节、源装配、封闭库根更换及其余红态
+  已通过。本轮唯一红态为默认冒烟wrapper测试仍期待旧的dev Node参数列表，后继 `df929c51fb25886c8de38f6e6f5d81e77eb71cb4`
+  修改该测试断言以覆盖实际已验证的本机IPv4顺序参数。冻结产品和已生成发行包无变化，最终全量及当前默认冒烟继续复验。
+- `default-smoke-production-a524e2b5b62b4803bc7947462352c96d` 保留首次普通桌面红态。初始空白Tab按当前产品契约显示React起始页，
+  原冒烟却此时要求可见网页的正y原生View。后继同时验证空白状态无原生覆盖及受控实际网页正确bounds，五秒门和导航安全反例保持。
+- 独立Stage Auditor对 `2203fb88…` 判定 **BLOCKED**。E1静态、E6完整应用载荷复现限定PASS，单测排版后继可适用。
+  当前发行包运行、E3生命周期、E4短/长实测、E5实机安装升级数据保留及整个Stage仍待门。旧两项性能风险接受只适用于原候选。
+  E4已在正式任务中登记同机0.1.18→0.1.19的原负载对照与阈值。新候选说明见 `doc/stage7/release-notes.md`。
+- 后继同机普通性能短场，基线 `performance-check-6d2aec0946104a2d8b7c5fbdc043fb32` 与候选
+  `performance-check-0b8bb6a312fb44e5a34e02c0a1b82fda` 均exit0/PASS。候选启动p95 1,990ms、建Tab 223ms、
+  三类快照2.9/3.1/4.4ms、搜索17.3ms、本机首token 41.2ms、Research 133.9ms，均满足原比较门。真实外部Provider延迟未测。
+  三入口preload的独立输入并集、有界启动与UI布线差量已独核。当前补齐Vite配置的传递构建源码绑定，再生成同批可供长场引用的短场原件。
+- 补齐6项Vite配置传递源码后，短场 `ec607a9a…` 与 `4008f5ff…` 均exit0/PASS。该轮候选启动p95 1,872ms、
+  建Tab 158ms、三类快照2.1/3.3/5.4ms、搜索16.6ms、首token 52.0ms、Research 134.3ms。完整摘要见
+  `.local-dev/rc19f-proof-ade41deb/performance-short-02-facts.json`。三个候选测量scope各613来源、22制品及2工具逐字相同。
+  独审预检25/25覆盖错绑、阈值、来源、制品、运行时及环境，旧FIRST默认门照旧。新长场仍待实测。
+- T46连续朗读原件 `workspace-long-continuous-a9f6a70b-c121-46f5-a498-d193035ee126`，465.215秒，300秒首块在120,052ms
+  超时，无部分字幕且零模型请求。`35468ec` 将本机块长上限改为240秒，原任务期限、30分钟和最多8块、采样与两秒重叠照验。
+  红态1项、绿态60项，独审另见33项、80,002组容量、7组PCM及8组生命周期定域PASS。
+  `workspace-long-gap-87ba1098-c15f-4ae0-a0d1-b3ae85e02c33` 和 `workspace-long-crossing-077d76cd-0278-48de-a897-dbbbd8f4e9a9`
+  真实FLEURS剪接通过，第二句话分别保持300秒及237秒起点。连续章节后继240秒切片原件 `cf7c68c1…` 两块105/116秒返回，接缝
+  不同正文触发严格拒绝。再接入 `cde07d3` 的低电平停顿切块，定域62项及独审52组PCM、80,002组容量通过。
+  `workspace-long-continuous-55a1269d-f26a-40d4-8c09-06aac3ef4767` 在233.5秒精确切分，识别85及98秒，零外发。
+  87条SRT成功保存重开。独立核对35+52条的原偏移、编号、时轴、正文与保存文件逐条一致，停顿前后与原文对上。
+  原预设末尾锚点要求复数hands，原输出为单数hand，质量oracle仍为FAIL，保留原件。整章85条正文与Atlantic版1067词的归一化离线比较为32次差异
+  （23替换、3删除、6插入，3.00%）。正文版本及朗读变化可计入差异。证据 `continuous-public-speech-0da20f9b…/chapter10-word-difference.json`。
+  复核 `whisper-tail-cdb32548b3524ef59e73021e688fb3d9` 取同一录音446.720–454.900秒，small/base各一次、
+  5.17/1.62秒，均输出复数lights。Project Gutenberg文本为单数light，记录为另一用词差异。
+  实际hands锚点另在 `whisper-anchor-3be16c4ad638472c98756ed62b5e2d0b` 用原第84–85条时轴441.360–446.720秒复核，
+  small/base均仍单数hand，零外发。同类引擎不构成人工听证；两处差异及原质检失败保持。
+  带对齐真值的严格WER、连续多人及第三方语音服务保持待验。
+- 待验离线后继保留dev的本机域名拒连、错误的旧元素烙印断言、点击类别测试编排失败、旧调试面板入口及旧AI几何前置原件。
+  最新两种普通构建都已实际经过起始页、原生网页bounds、改写诊断标记后隔离点击、经设置打开页面快照调试和页面隔离探针。
+  已经通过AI布局前置、30次加载期更新及薄快照提示，观察到旧矩阵在新建Tab后输入焦点中断并保留原件。后继直接绑定
+  该UI新建Tab后加载几何夹具，待复验。普通构建的9项UI及preload文件与冻结ASAR逐字相同。
+- 后继 `2cd5fc1…` 在普通production通过真实Research画布 `8.19-B`（几何、失焦、排序、证据、导出及往返），后续Watch冒烟将
+  同源目标不匹配错误仍期待为 `security-rejected`。实际正式契约与定域回归要求 `target-mismatch` 与零预览句柄，离线修正期待。
+  Research与Watch失败后的普通冒烟走内部失败退出路径，实测有待排水快照；旧dev由固定Job超时控制并确认归零，保留完整原件。
+  新物理运行时 `default-smoke-production-fee94aebf1e54d81a4ef97da74e717ab` 证实两条拒绝正确。后续七步向导错误把Source UUID
+  填进独立监控URL，无预览IPC。离线后继使用正式“使用当前网页”，核独立owner与Baseline并保留原Source模式。前一运行时目录junction
+  因守护程序坚守普通路径门被拒绝，`native-startup-error.png` 和失败原件保留，已转实际物理副本。
+  `default-smoke-dev-a1c0bb449c8949a98df1f574bfa0b38e` 的专属合成应用在失败后有1个排水快照。原生关闭出现精确提示，模拟确认后
+  应用完成正式退出链，Job归零且guardian两类写者均退役。冒烟包仍exit1并保留原始错误，未把诊断补记为整场通过。
+- 新独立Stage Auditor精确复算 `2345a23…` 的程序集、ASAR头及签名边界和E5只读配对。整体 **BLOCKED**，E4 **REPAIR**。
+  `vertical-v2-full.txt` 有9,865通过、48跳过及1项未改的数据切换browser-wal故障恢复5秒超时。保留原件，按原门限在独占运行中复验。
+  安静复验 `vertical-quiet-dataset-switch.txt` 35/35，`vertical-quiet-full.txt` 696文件9,866项通过、2文件48项跳过，实测exit0。
+  原单次超时的唯一原因未证实，5秒运行断言和原件保留。
+  `2345a23…` 的离线矩阵后继补齐当前监控入口、独立目标与精确异步任务Tab退役检查。保留前两场首错，普通浏览行为和产品包无差量。
+  离线后继 `9777026…` 的普通production `default-smoke-production-6f56126329a2404c8c074c2afc42f08a` 与dev
+  `default-smoke-dev-829d922a270c4a9a94f07e0a4590ed3b` 均完整marker、exit0。生产合成窗口模拟确认原生停止快照，dev自然排水。
+  原件位于 `.local-dev/rc19-final-physical-ade41deb/log/stage7-e2/`，普通桌面回执不覆盖安装后发行运行。
+- 纵列候选首次短性能准备 `performance-check-b5b71e66a4b14d2596afcbb92b7ba634` 的合成Job在原生 `SampleSum` 触发不变量，
+  exit92、归零且未进入正式七进程。原因范围见§E4。全量结束后的唯一新范围 `performance-check-ee7096d0f52e4c848dc0416840b1ae45`
+  按同机0.1.18原阈值完成七进程，exit0/PASS。启动1,250.8ms、建Tab142.3ms、三类快照2.62/3.94/4.63ms、查询16.60ms、
+  本机首token43.20ms、Research122.72ms。原始首轮准备失败保留，E4长场仍为REPAIR。
+- 五分钟E4诊断 `performance-check-961d326234f1467aa2a576af3e8c8a09` 留存20个实测点。激活后加等500ms的驻留变化中位数0KiB，
+  取快照后加等500ms为316KiB，同槽配对10/10为正，定位到采集阶段的短时驻留影响。末尾原生监督 `SampleSum` 不变量与精确根进程退出
+  未证明触发诊断FAIL，原writer保留。返回后已见17个历史PID均无现存实体，不能补授原退役。原件 `e4-activation-stage-facts.json`，
+  仅供诊断，正式长时与周转仍阻塞。
+- 顶层公网WPT WAV `workspace-native-BvchSg` 浏览器GET2、主进程直取0。原生播放器可暂停寻址，但导航返回 `ERR_FAILED`，字幕等待
+  超时。受控HTML嵌入同一2.976秒公网媒体 `workspace-native-kh2QGb` 28/28，独立公网子场浏览器GET1、零直取与模型提交，
+  真实寻址1.25s显示字幕、回跳清除、同文档导航撤销，字幕不进入网页。普通构建preload与renderer JavaScript逐字相同；新工作树
+  样式仅换行差异，归一后整份相同。该记录覆盖正常提交HTML嵌入公网媒体，顶层媒体行为仍FAIL，真实站点播放器仍待验。
+- T52本机扩充真实引擎诊断 `pdf-fixtures-2a748343591e420bb9db1431f80cec68/ocr-layout-product.json`。
+  固定12°横排的4行文字、顺序与框通过；16/18px横排4行文字顺序通过，最小框IoU 0.483与0.510低于0.55，框门FAIL。
+  日文纵排字面正确且两框IoU大于0.70，引擎反转两列顺序。圈选专属修复仅重排可确定的中日竖列，聚焦红1、绿34。
+  新独审14项 Vitest、14项排序/确认与5项晚到独立探针限定 **PASS**。后继 `2345a23…` 类型、lint、格式和普通构建通过。
+  `workspace-native-oAfEgx` 29/29，实际两框按右先预览。明示后仅向本机替身发送同序两段文字，公网请求0，实际应用退出0。
+  后继另作全量、dev/普通production和两份待验发行构建，`output/`仍保持0.1.18。
 
 - 本轮接管核对 `6698616c90022a791535ecc92af710a3fa5b4ea6` 与继承工作树，`output/` 的0.1.18绑定
   `199445d9311b388173cfb56dad1ea92d4decd141`，属于较早的内部候选。阶段历史 GO/PASS 的适用范围保持。
@@ -2069,7 +2382,7 @@ T4共14点、四轮3/4/4/3；T8共19点、四轮5/5/4/5，跨度2800.010950/2839
 | H3b / H3b-R  | PASS关闭   | 正式002独立PASS；电池按用户#S6-092列NOT RUN，旧失败与机器输出保留                                        |
 | H4           | PASS       | `h4-final-audit-001.md`，完整`d85667c..9365ec4`，用户电池裁决单列                                        |
 | D11          | GO / PASS  | 新独立审核候选9365ec4；`d11-independent-exit-audit-001.md`                                               |
-| Stage7       | E1独审PASS | `independent-e1-final-review-001.md`；E2准备/维护接口为下一范围，E5独立环境BLOCKED，阶段未关闭           |
+| Stage7       | GO / PASS  | 2026-11-30新独立审核对 `4081a047…` 的Windows x64本机未签名内测候选通过；实际适用边界见本页顶部             |
 
 ## H3b-R当前实现与验证
 
