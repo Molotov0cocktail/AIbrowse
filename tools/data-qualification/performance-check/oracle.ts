@@ -18,6 +18,7 @@ import {
   alignTurnoverClock,
   parseTurnoverIdentity,
   parseTurnoverRetirement,
+  readTurnoverMarker,
   signalPrecedesCreate,
 } from './turnover-permit';
 
@@ -1154,19 +1155,21 @@ try {
         )
       : null;
     if (resolvedTurnover && frequency !== null && workloadBounds !== null) {
+      const permitDirectory = join(scope, 'turnover-permits');
+      if (!lstatSync(permitDirectory).isDirectory()) throw new Error('周转回执目录无效');
       const createSamples = array(runtime.createLatencies, '周转新建时延样本');
       if (createSamples.length !== 9 + parsedTurnoverEvents.length)
         throw new Error('周转新建时延缺少建场或周转样本');
       for (const [index, event] of parsedTurnoverEvents.entries()) {
         const key = resolvedTurnover[index]!.oldIdentity;
         const lifetime = lifetimeByIdentity.get(key);
-        const prefix = join(scope, 'turnover-permits', String(index));
+        const prefix = join(permitDirectory, String(index));
         const identity = parseTurnoverIdentity(
-          readFileSync(prefix + '.bound', 'utf8'),
+          readTurnoverMarker(prefix + '.bound') ?? '',
           event.oldRendererPid,
         );
         const retired = parseTurnoverRetirement(
-          readFileSync(prefix + '.retired', 'utf8'),
+          readTurnoverMarker(prefix + '.retired') ?? '',
           identity,
         );
         const observed = event.nativeRetirement;

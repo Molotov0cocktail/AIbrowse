@@ -14,6 +14,7 @@ import {
   mayCreateAfterRetirement,
   parseTurnoverIdentity,
   parseTurnoverRetirement,
+  readTurnoverMarker,
   type TurnoverIdentity,
   type TurnoverRetirement,
 } from './turnover-permit';
@@ -699,18 +700,6 @@ async function measureActivationPhases(
     ...(snapshotPhasesDiagnostic ? { phase, collectOnlyMs } : {}),
   };
 }
-function readTurnoverMarker(path: string): string | undefined {
-  let metadata;
-  try {
-    metadata = lstatSync(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
-    throw error;
-  }
-  need(metadata.isFile() && metadata.nlink === 1 && metadata.size <= 64, '周转回执文件无效');
-  return readFileSync(path, 'utf8');
-}
-
 function rendererCreationMs(pid: number): number {
   const metrics = app.getAppMetrics().filter((member) => member.pid === pid);
   const creationTime = metrics[0]?.creationTime;

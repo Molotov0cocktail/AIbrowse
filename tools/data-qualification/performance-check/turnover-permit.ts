@@ -1,3 +1,5 @@
+import { closeSync, fstatSync, lstatSync, openSync, readSync } from 'node:fs';
+
 const windowsEpoch100Ns = 116_444_736_000_000_000n;
 
 export interface TurnoverIdentity {
@@ -8,6 +10,37 @@ export interface TurnoverIdentity {
 export interface TurnoverRetirement extends TurnoverIdentity {
   observedMs: number;
   signaledQpc: string;
+}
+
+export function readTurnoverMarker(path: string): string | undefined {
+  const limit = 64n;
+  let visible;
+  try {
+    visible = lstatSync(path, { bigint: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  if (!visible.isFile() || visible.nlink !== 1n || visible.size < 1n || visible.size > limit)
+    throw new Error('周转回执文件无效');
+  const handle = openSync(path, 'r');
+  try {
+    const opened = fstatSync(handle, { bigint: true });
+    if (
+      !opened.isFile() ||
+      opened.dev !== visible.dev ||
+      opened.ino !== visible.ino ||
+      opened.nlink !== 1n ||
+      opened.size !== visible.size
+    )
+      throw new Error('周转回执文件身份改变');
+    const buffer = Buffer.alloc(Number(limit + 1n));
+    const bytes = readSync(handle, buffer, 0, buffer.length, 0);
+    if (BigInt(bytes) !== opened.size) throw new Error('周转回执文件长度改变');
+    return buffer.toString('utf8', 0, bytes);
+  } finally {
+    closeSync(handle);
+  }
 }
 
 export function matchesRendererCreation(createdFileTime: string, electronMs: number): boolean {

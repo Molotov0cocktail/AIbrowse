@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +10,32 @@ import {
   mayCreateAfterRetirement,
   parseTurnoverIdentity,
   parseTurnoverRetirement,
+  readTurnoverMarker,
   signalPrecedesCreate,
 } from './turnover-permit';
 
 const creation = '134405486018765439';
 const identity = { pid: 371, createdFileTime: creation };
+
+it('reads a canonical small regular marker and rejects oversize or linked evidence', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'aibrowse-turnover-marker-'));
+  const marker = join(directory, 'marker');
+  const alias = join(directory, 'alias');
+  try {
+    expect(readTurnoverMarker(marker)).toBeUndefined();
+    writeFileSync(marker, 'x'.repeat(65));
+    expect(() => readTurnoverMarker(marker)).toThrow();
+    writeFileSync(marker, '123:456');
+    expect(readTurnoverMarker(marker)).toBe('123:456');
+    linkSync(marker, alias);
+    expect(() => readTurnoverMarker(marker)).toThrow();
+    expect(() => readTurnoverMarker(alias)).toThrow();
+  } finally {
+    rmSync(alias, { force: true });
+    rmSync(marker, { force: true });
+    rmdirSync(directory);
+  }
+});
 
 it('requires the application and exact native retirement before the same deadline', () => {
   expect(mayCreateAfterRetirement(true, false, 19_999, 20_000)).toBe(false);
