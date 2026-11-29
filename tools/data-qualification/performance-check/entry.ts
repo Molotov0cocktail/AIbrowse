@@ -1,4 +1,5 @@
 import { app, BrowserWindow, ipcMain, webContents as electronWebContents } from 'electron';
+import type { WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -15,6 +16,9 @@ interface Control {
   activationDiagnostic?: true;
   snapshotPhasesDiagnostic?: true;
   snapshotLatencyDiagnostic?: true;
+  turnoverSnapshotDiagnostic?: true;
+  turnoverCauseDiagnostic?: true;
+  turnoverLoadDiagnostic?: true;
   recordSnapshotTiming?: true;
   durationMs: number;
   deadlineEpochMs: number;
@@ -48,6 +52,30 @@ if (
       control.durationMs !== 900_000 ||
       control.activationDiagnostic !== undefined ||
       control.snapshotPhasesDiagnostic !== undefined)) ||
+  (control.turnoverSnapshotDiagnostic !== undefined &&
+    (control.turnoverSnapshotDiagnostic !== true ||
+      control.mode !== 'feasibility' ||
+      control.durationMs !== 300_000 ||
+      control.activationDiagnostic !== undefined ||
+      control.snapshotPhasesDiagnostic !== undefined ||
+      control.snapshotLatencyDiagnostic !== undefined)) ||
+  (control.turnoverCauseDiagnostic !== undefined &&
+    (control.turnoverCauseDiagnostic !== true ||
+      control.mode !== 'feasibility' ||
+      control.durationMs !== 1_080_000 ||
+      control.activationDiagnostic !== undefined ||
+      control.snapshotPhasesDiagnostic !== undefined ||
+      control.snapshotLatencyDiagnostic !== undefined ||
+      control.turnoverSnapshotDiagnostic !== undefined)) ||
+  (control.turnoverLoadDiagnostic !== undefined &&
+    (control.turnoverLoadDiagnostic !== true ||
+      control.mode !== 'feasibility' ||
+      control.durationMs !== 300_000 ||
+      control.activationDiagnostic !== undefined ||
+      control.snapshotPhasesDiagnostic !== undefined ||
+      control.snapshotLatencyDiagnostic !== undefined ||
+      control.turnoverSnapshotDiagnostic !== undefined ||
+      control.turnoverCauseDiagnostic !== undefined)) ||
   (control.recordSnapshotTiming !== undefined &&
     (control.recordSnapshotTiming !== true || control.mode !== 'fixed-long')) ||
   ![
@@ -59,18 +87,112 @@ if (
 const setupMode = process.argv.at(-1) === 'setup';
 const snapshotPhasesDiagnostic = control.snapshotPhasesDiagnostic === true;
 const snapshotLatencyDiagnostic = control.snapshotLatencyDiagnostic === true;
+const turnoverSnapshotDiagnostic = control.turnoverSnapshotDiagnostic === true;
+const turnoverCauseDiagnostic = control.turnoverCauseDiagnostic === true;
+const turnoverLoadDiagnostic = control.turnoverLoadDiagnostic === true;
+const traceActionCauses = turnoverCauseDiagnostic || turnoverLoadDiagnostic;
+const traceTurnover = turnoverSnapshotDiagnostic || traceActionCauses;
+const exerciseTurnover = control.mode === 'turnover' || traceTurnover;
+const turnoverBudget = turnoverLoadDiagnostic ? 6 : 20;
 const recordFormalSnapshots = control.recordSnapshotTiming === true;
-const recordSnapshotLatency = snapshotLatencyDiagnostic || recordFormalSnapshots;
+const recordSnapshotLatency = snapshotLatencyDiagnostic || recordFormalSnapshots || traceTurnover;
 const capturedCollectors = new Map<number, { source: string; token: string }>();
-interface SnapshotLatencyTrace {
-  tabId: string;
-  expectedUrl: string;
+interface SnapshotTiming {
+  slot: number;
+  generation: number;
+  begin: number;
   ipcEntry?: number;
   collectorSubmit?: number;
   collectorFinish?: number;
   ipcReply?: number;
+  collectorState?: 'fulfilled' | 'rejected';
+  ipcState?: 'fulfilled' | 'rejected';
+}
+interface SnapshotLatencyTrace extends SnapshotTiming {
+  tabId: string;
+  expectedUrl: string;
 }
 let activeSnapshotTrace: SnapshotLatencyTrace | null = null;
+let interruptedSnapshot: SnapshotTiming | undefined;
+function snapshotTiming(trace: SnapshotLatencyTrace): SnapshotTiming {
+  return {
+    slot: trace.slot,
+    generation: trace.generation,
+    begin: trace.begin,
+    ipcEntry: trace.ipcEntry,
+    collectorSubmit: trace.collectorSubmit,
+    collectorFinish: trace.collectorFinish,
+    ipcReply: trace.ipcReply,
+    collectorState: trace.collectorState,
+    ipcState: trace.ipcState,
+  };
+}
+let lastMainHeartbeat: number | undefined;
+let maxMainHeartbeatGap = 0;
+if (traceTurnover && !setupMode) {
+  lastMainHeartbeat = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    if (lastMainHeartbeat !== undefined)
+      maxMainHeartbeatGap = Math.max(maxMainHeartbeatGap, now - lastMainHeartbeat);
+    lastMainHeartbeat = now;
+  }, 250).unref();
+}
+type TurnoverAction =
+  | 'initial-tabs'
+  | 'final-tabs'
+  | 'activate'
+  | 'snapshot'
+  | 'close'
+  | 'closed-tab-list'
+  | 'renderer-retirement'
+  | 'create'
+  | 'new-tab-ready';
+interface ActionCheckpoint {
+  id: number;
+  action: TurnoverAction;
+  slot?: number;
+  generation?: number;
+  startedAt: number;
+  deadline?: number;
+  timerFiredAt?: number;
+  finishedAt?: number;
+}
+interface ClockBoundary {
+  beforeNs: string;
+  unixMs: number;
+  afterNs: string;
+}
+function clockBoundary(before = process.hrtime.bigint()): ClockBoundary {
+  const beforeNs = before.toString();
+  const unixMs = Date.now();
+  const afterNs = process.hrtime.bigint().toString();
+  return { beforeNs, unixMs, afterNs };
+}
+let nextActionId = 0;
+let activeAction: ActionCheckpoint | undefined;
+let lastCompletedAction: ActionCheckpoint | undefined;
+function traceAction<T>(
+  action: TurnoverAction,
+  target: { pageIndex: number; generation: number } | undefined,
+  operation: () => Promise<T>,
+): Promise<T> {
+  if (!traceActionCauses) return operation();
+  const checkpoint: ActionCheckpoint = {
+    id: ++nextActionId,
+    action,
+    slot: target?.pageIndex,
+    generation: target?.generation,
+    startedAt: performance.now(),
+  };
+  activeAction = checkpoint;
+  return operation().then((result) => {
+    checkpoint.finishedAt = performance.now();
+    lastCompletedAction = checkpoint;
+    activeAction = undefined;
+    return result;
+  });
+}
 const snapshotLatencyTrace: {
   slot: number;
   kind: number;
@@ -162,7 +284,59 @@ const turnoverEvents: Array<{
   newDocumentId: number;
   oldUrlHash: string;
   newUrlHash: string;
+  applicationRetirementClock?: ClockBoundary;
+  createClock?: ClockBoundary;
 }> = [];
+type NavigationStage =
+  | 'http-request'
+  | 'http-finish'
+  | 'main-start'
+  | 'main-commit'
+  | 'dom-ready'
+  | 'load-finish'
+  | 'load-stop'
+  | 'load-fail'
+  | 'renderer-gone';
+const navigationTrace: Array<{
+  stage: NavigationStage;
+  slot: number;
+  generation: number;
+  elapsedMs: number;
+  webContentsId?: number;
+  rendererPid?: number;
+  errorCode?: number;
+}> = [];
+function recordNavigationStage(
+  stage: NavigationStage,
+  url: string,
+  contents?: WebContents,
+  errorCode?: number,
+): void {
+  if (!turnoverLoadDiagnostic || contents?.isDestroyed()) return;
+  const fixturePath = base && url.startsWith(base + '/') ? url.slice(base.length) : url;
+  const match = /^\/page\/([0-9])\?g=([01])$/u.exec(fixturePath);
+  if (!match) return;
+  need(navigationTrace.length < 256, '导航诊断事件超出256项预算');
+  navigationTrace.push({
+    stage,
+    slot: Number(match[1]),
+    generation: Number(match[2]),
+    elapsedMs: performance.now() - started,
+    webContentsId: contents?.id,
+    rendererPid: contents?.getOSProcessId(),
+    errorCode,
+  });
+}
+let pendingTurnover:
+  | {
+      slot: number;
+      generation: number;
+      oldRendererPid: number;
+      closeStartedMs: number;
+      applicationRetirementClock?: ClockBoundary;
+      createClock?: ClockBoundary;
+    }
+  | undefined;
 let window: BrowserWindow | null = null;
 let failed = false;
 let providerRequests = 0;
@@ -226,6 +400,11 @@ const server = createServer(async (request, response) => {
   }
   const index = Number(match[1]);
   const generation = Number(match[2] ?? 0);
+  if (turnoverLoadDiagnostic) {
+    const path = `/page/${index}?g=${generation}`;
+    recordNavigationStage('http-request', path);
+    response.once('finish', () => recordNavigationStage('http-finish', path));
+  }
   const kind = index % 3;
   const body =
     kind === 0
@@ -247,6 +426,8 @@ function fail(error: unknown): void {
   if (failed) return;
   failed = true;
   try {
+    const snapshot =
+      interruptedSnapshot ?? (activeSnapshotTrace && snapshotTiming(activeSnapshotTrace));
     writeNew(
       baselineIteration === null
         ? 'runtime-failure.json'
@@ -254,6 +435,23 @@ function fail(error: unknown): void {
       {
         error: error instanceof Error ? error.message.slice(0, 500) : '运行失败',
         elapsedMs: performance.now() - started,
+        ...(traceTurnover
+          ? {
+              ...(snapshot ? { interruptedSnapshot: snapshot } : {}),
+              completedTurnovers: turnoverEvents.length,
+              completedInteractions: interactionEvents.length,
+              turnoverEvents,
+              pendingTurnover,
+              ...(turnoverLoadDiagnostic ? { navigationTrace } : {}),
+              maxMainHeartbeatGap,
+              lastMainHeartbeat,
+              failedAt: performance.now(),
+              mainHeartbeatLag:
+                lastMainHeartbeat === undefined ? null : performance.now() - lastMainHeartbeat,
+              activeAction,
+              lastCompletedAction,
+            }
+          : {}),
       },
     );
   } finally {
@@ -266,12 +464,17 @@ async function evaluate(source: string, timeoutMs = 60_000): Promise<unknown> {
   need(window !== null && !window.isDestroyed(), '主窗口缺失');
   const allowed = Math.min(timeoutMs, remaining());
   need(Number.isFinite(allowed) && allowed > 0, '动作期限已过');
+  const checkpoint = activeAction;
+  if (checkpoint) checkpoint.deadline = performance.now() + allowed;
   let timer: NodeJS.Timeout | null = null;
   try {
     return await Promise.race([
       window.webContents.executeJavaScript(source),
       new Promise<never>((_resolve, reject) => {
-        timer = setTimeout(() => reject(new Error('动作绝对期限耗尽')), allowed);
+        timer = setTimeout(() => {
+          if (checkpoint) checkpoint.timerFiredAt = performance.now();
+          reject(new Error('动作绝对期限耗尽'));
+        }, allowed);
       }),
     ]);
   } finally {
@@ -295,17 +498,24 @@ async function measureSnapshot(
 ): Promise<void> {
   need(expected !== undefined, 'snapshot期待绑定缺失');
   const expectedUrl = `${base}/page/${expected.pageIndex}?g=${expected.generation}`;
-  const trace: SnapshotLatencyTrace | null = recordSnapshotLatency ? { tabId, expectedUrl } : null;
+  const begin = performance.now();
+  const trace: SnapshotLatencyTrace | null = recordSnapshotLatency
+    ? { tabId, expectedUrl, slot: expected.pageIndex, generation: expected.generation, begin }
+    : null;
   if (trace) {
     need(activeSnapshotTrace === null, '同时存在多个采集计时目标');
     activeSnapshotTrace = trace;
   }
-  const begin = performance.now();
   let value: unknown;
   try {
-    value = await evaluate(`window.aibrowse.page.snapshot(${JSON.stringify(tabId)})`, 5_000);
+    value = await traceAction('snapshot', expected, () =>
+      evaluate(`window.aibrowse.page.snapshot(${JSON.stringify(tabId)})`, 5_000),
+    );
   } finally {
-    if (trace) activeSnapshotTrace = null;
+    if (trace) {
+      if (traceTurnover) interruptedSnapshot = snapshotTiming(trace);
+      activeSnapshotTrace = null;
+    }
   }
   const end = performance.now();
   const elapsed = end - begin;
@@ -363,6 +573,7 @@ async function measureSnapshot(
     generation: expected.generation,
     latencyMs: elapsed,
   });
+  interruptedSnapshot = undefined;
 }
 function bindExclusiveRenderer(tabId: string, expected: TabExpectation): RendererBinding {
   need(expected.documentId !== null, 'renderer绑定前缺少document');
@@ -473,8 +684,11 @@ async function measureActivationPhases(
     ...(snapshotPhasesDiagnostic ? { phase, collectOnlyMs } : {}),
   };
 }
-async function waitForRendererRetirement(binding: RendererBinding): Promise<void> {
+async function waitForRendererRetirement(
+  binding: RendererBinding,
+): Promise<ClockBoundary | undefined> {
   const deadline = performance.now() + 20_000;
+  if (activeAction) activeAction.deadline = deadline;
   while (performance.now() < deadline) {
     check();
     const all = electronWebContents
@@ -485,7 +699,8 @@ async function waitForRendererRetirement(binding: RendererBinding): Promise<void
     const pidStillMeasured = app
       .getAppMetrics()
       .some((member) => member.pid === binding.rendererPid);
-    if (!oldContentsAlive && !pidStillOwned && !pidStillMeasured) return;
+    if (!oldContentsAlive && !pidStillOwned && !pidStillMeasured)
+      return traceActionCauses ? clockBoundary() : undefined;
     await sleep(50);
   }
   throw new Error('旧renderer未在有界窗口退休');
@@ -739,9 +954,11 @@ async function runSteady(): Promise<void> {
     '初始Tab导航失败',
   );
   tabExpectations.set(tabIds[0]!, { pageIndex: 0, generation: 0, documentId: null });
-  await waitFor(
-    `window.aibrowse.tabs.list().then(v=>v.length===10&&v.every(t=>t.state==='ready')?v:null)`,
-    '10 Tab ready',
+  await traceAction('initial-tabs', undefined, () =>
+    waitFor(
+      `window.aibrowse.tabs.list().then(v=>v.length===10&&v.every(t=>t.state==='ready')?v:null)`,
+      '10 Tab ready',
+    ),
   );
   for (const tabId of tabIds) await measureSnapshot(tabId, tabExpectations.get(tabId));
   const activationDiagnostic = control.activationDiagnostic === true || snapshotPhasesDiagnostic;
@@ -755,7 +972,7 @@ async function runSteady(): Promise<void> {
   const activationPhases: Array<Awaited<ReturnType<typeof measureActivationPhases>>> = [];
   const initialRendererBindings =
     control.mode === 'fixed-long' ||
-    control.mode === 'turnover' ||
+    exerciseTurnover ||
     activationDiagnostic ||
     snapshotLatencyDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
@@ -763,10 +980,17 @@ async function runSteady(): Promise<void> {
   const workloadStart = performance.now();
   let nextResource = workloadStart;
   let nextInteraction =
-    workloadStart + (snapshotPhasesDiagnostic ? 20_000 : activationDiagnostic ? 30_000 : 60_000);
+    workloadStart +
+    (turnoverSnapshotDiagnostic
+      ? 5_000
+      : snapshotPhasesDiagnostic
+        ? 20_000
+        : activationDiagnostic
+          ? 30_000
+          : 60_000);
   let nextNavigate = workloadStart + 600_000;
   let nextRecreate = workloadStart + 900_000;
-  let nextTurnover = workloadStart + 60_000;
+  let nextTurnover = workloadStart + (turnoverSnapshotDiagnostic ? 5_000 : 60_000);
   let generation = 0;
   let interactionIndex = 0;
   while (performance.now() - workloadStart < control.durationMs) {
@@ -788,11 +1012,17 @@ async function runSteady(): Promise<void> {
     if (
       now >= nextInteraction &&
       (!activationDiagnostic || interactionIndex < diagnosticInteractions) &&
-      (!snapshotLatencyDiagnostic || interactionIndex < 14)
+      (!snapshotLatencyDiagnostic || interactionIndex < 14) &&
+      (!turnoverSnapshotDiagnostic || interactionIndex < 16)
     ) {
       const slot = interactionIndex % tabIds.length;
       const tabId = tabIds[slot]!;
       const expected = tabExpectations.get(tabId)!;
+      if (turnoverSnapshotDiagnostic && interactionIndex === 15)
+        need(
+          slot === 5 && expected.generation === 2 && turnoverEvents.length === 20,
+          '周转诊断目标世代错绑',
+        );
       if (activationDiagnostic) {
         activationPhases.push(
           await measureActivationPhases(
@@ -804,7 +1034,9 @@ async function runSteady(): Promise<void> {
         );
       } else {
         const activateStart = recordSnapshotLatency ? performance.now() : 0;
-        const activated = await evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`);
+        const activated = await traceAction('activate', expected, () =>
+          evaluate(`window.aibrowse.tabs.activate(${JSON.stringify(tabId)})`),
+        );
         if (recordSnapshotLatency) need(activated === true, '采集时延诊断未激活目标标签');
         const activationMs = recordSnapshotLatency ? performance.now() - activateStart : null;
         await measureSnapshot(tabId, expected, activationMs);
@@ -814,7 +1046,14 @@ async function runSteady(): Promise<void> {
         elapsedMs: performance.now() - workloadStart,
         tabIdHash: sha(tabId),
       });
-      nextInteraction += snapshotPhasesDiagnostic ? 8_000 : activationDiagnostic ? 10_000 : 60_000;
+      if (turnoverSnapshotDiagnostic && interactionIndex < 13)
+        nextInteraction += interactionIndex === 12 ? 50_000 : 5_000;
+      else
+        nextInteraction += snapshotPhasesDiagnostic
+          ? 8_000
+          : activationDiagnostic
+            ? 10_000
+            : 60_000;
     }
     if (control.mode === 'long' && now >= nextNavigate) {
       generation += 1;
@@ -880,7 +1119,7 @@ async function runSteady(): Promise<void> {
       });
       nextRecreate += 900_000;
     }
-    if (control.mode === 'turnover' && turnoverEvents.length < 20 && now >= nextTurnover) {
+    if (exerciseTurnover && turnoverEvents.length < turnoverBudget && now >= nextTurnover) {
       const sequence = turnoverEvents.length;
       const index = sequence % 10;
       const turnoverGeneration = Math.floor(sequence / 10) + 1;
@@ -889,18 +1128,41 @@ async function runSteady(): Promise<void> {
       need(oldExpected !== undefined, '旧Tab期待缺失');
       const oldBinding = bindExclusiveRenderer(oldId, oldExpected);
       const closeStartedMs = performance.now() - workloadStart;
+      if (traceActionCauses)
+        pendingTurnover = {
+          slot: index,
+          generation: turnoverGeneration,
+          oldRendererPid: oldBinding.rendererPid,
+          closeStartedMs,
+        };
       need(
-        (await evaluate(`window.aibrowse.tabs.close(${JSON.stringify(oldId)})`)) === true,
+        (await traceAction('close', oldExpected, () =>
+          evaluate(`window.aibrowse.tabs.close(${JSON.stringify(oldId)})`),
+        )) === true,
         '关闭周转Tab失败',
       );
-      await waitFor(
-        `window.aibrowse.tabs.list().then(v=>v.length===9&&!v.some(t=>t.id===${JSON.stringify(oldId)})?v:null)`,
-        '周转关闭精确Tab',
+      await traceAction('closed-tab-list', oldExpected, () =>
+        waitFor(
+          `window.aibrowse.tabs.list().then(v=>v.length===9&&!v.some(t=>t.id===${JSON.stringify(oldId)})?v:null)`,
+          '周转关闭精确Tab',
+        ),
       );
-      await waitForRendererRetirement(oldBinding);
+      const applicationRetirementClock = await traceAction('renderer-retirement', oldExpected, () =>
+        waitForRendererRetirement(oldBinding),
+      );
+      const createBefore = traceActionCauses ? process.hrtime.bigint() : undefined;
       const createStartedMs = performance.now() - workloadStart;
-      const created = await evaluate(
-        `window.aibrowse.tabs.create(${JSON.stringify(`${base}/page/${index}?g=${turnoverGeneration}`)})`,
+      const createClock = createBefore === undefined ? undefined : clockBoundary(createBefore);
+      if (pendingTurnover) {
+        need(applicationRetirementClock && createClock, '周转诊断夹验时钟缺失');
+        pendingTurnover.applicationRetirementClock = applicationRetirementClock;
+        pendingTurnover.createClock = createClock;
+      }
+      const expected = { pageIndex: index, generation: turnoverGeneration, documentId: null };
+      const created = await traceAction('create', expected, () =>
+        evaluate(
+          `window.aibrowse.tabs.create(${JSON.stringify(`${base}/page/${index}?g=${turnoverGeneration}`)})`,
+        ),
       );
       need(
         created !== null &&
@@ -911,16 +1173,13 @@ async function runSteady(): Promise<void> {
       const newId = (created as { id: string }).id;
       tabIds[index] = newId;
       tabExpectations.delete(oldId);
-      const expected = {
-        pageIndex: index,
-        generation: turnoverGeneration,
-        documentId: null,
-      };
       tabExpectations.set(newId, expected);
-      await waitFor(
-        `window.aibrowse.tabs.list().then(v=>v.length===10&&v.some(t=>t.id===${JSON.stringify(newId)}&&t.state==='ready')?v:null)`,
-        '周转重建Tab ready',
-        5_000,
+      await traceAction('new-tab-ready', expected, () =>
+        waitFor(
+          `window.aibrowse.tabs.list().then(v=>v.length===10&&v.some(t=>t.id===${JSON.stringify(newId)}&&t.state==='ready')?v:null)`,
+          '周转重建Tab ready',
+          5_000,
+        ),
       );
       const createdMs = performance.now() - workloadStart - createStartedMs;
       need(createdMs <= 5_000, '周转重建Tab超过绝对上限');
@@ -943,8 +1202,11 @@ async function runSteady(): Promise<void> {
         newDocumentId: newBinding.documentId,
         oldUrlHash: oldBinding.urlHash,
         newUrlHash: newBinding.urlHash,
+        applicationRetirementClock,
+        createClock,
       });
-      nextTurnover += 45_000;
+      pendingTurnover = undefined;
+      nextTurnover += turnoverSnapshotDiagnostic && turnoverEvents.length < 16 ? 4_000 : 45_000;
     }
     await sleep(25);
   }
@@ -959,7 +1221,9 @@ async function runSteady(): Promise<void> {
       memory: member.memory,
     })),
   });
-  const finalTabs = (await evaluate('window.aibrowse.tabs.list()')) as Array<{
+  const finalTabs = (await traceAction('final-tabs', undefined, () =>
+    evaluate('window.aibrowse.tabs.list()'),
+  )) as Array<{
     id: string;
     state: string;
   }>;
@@ -967,21 +1231,31 @@ async function runSteady(): Promise<void> {
     finalTabs.length === 10 && tabIds.every((id) => finalTabs.some((tab) => tab.id === id)),
     '最终Tab所有权不符',
   );
-  if (control.mode === 'turnover') need(turnoverEvents.length === 20, '周转事件覆盖不足');
+  if (exerciseTurnover) need(turnoverEvents.length === turnoverBudget, '周转事件覆盖不足');
   if (activationDiagnostic)
     need(activationPhases.length === diagnosticInteractions, '激活诊断覆盖不足');
   if (recordSnapshotLatency) {
-    const expectedActions = recordFormalSnapshots ? 119 : 14;
+    const expectedActions = turnoverLoadDiagnostic
+      ? 4
+      : turnoverCauseDiagnostic
+        ? 17
+        : turnoverSnapshotDiagnostic
+          ? 16
+          : recordFormalSnapshots
+            ? 119
+            : 14;
+    const expectedUnactivated = traceTurnover ? 10 + turnoverBudget : 10;
     need(
       interactionEvents.length === expectedActions &&
-        snapshotLatencyTrace.length === expectedActions + 10 &&
-        snapshotLatencyTrace.filter(({ activationMs }) => activationMs === null).length === 10,
+        snapshotLatencyTrace.length === expectedActions + expectedUnactivated &&
+        snapshotLatencyTrace.filter(({ activationMs }) => activationMs === null).length ===
+          expectedUnactivated,
       '采集时延覆盖不足',
     );
   }
   const finalRendererBindings =
     control.mode === 'fixed-long' ||
-    control.mode === 'turnover' ||
+    exerciseTurnover ||
     activationDiagnostic ||
     snapshotLatencyDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
@@ -994,6 +1268,15 @@ async function runSteady(): Promise<void> {
   writeNew('runtime-result.json', {
     version: 1,
     mode: control.mode,
+    ...(traceTurnover
+      ? {
+          turnoverSnapshotDiagnostic,
+          turnoverCauseDiagnostic,
+          turnoverLoadDiagnostic,
+          maxMainHeartbeatGap,
+        }
+      : {}),
+    ...(turnoverLoadDiagnostic ? { navigationTrace } : {}),
     startupMs,
     durationMs: workloadEnd - workloadStart,
     workloadStartProcessMs: workloadStart,
@@ -1043,7 +1326,12 @@ if (recordSnapshotLatency) {
       need(trace.ipcEntry === undefined, '同一采集诊断收到重复IPC');
       trace.ipcEntry = performance.now();
       try {
-        return (await listener(event, ...args)) as unknown;
+        const value = (await listener(event, ...args)) as unknown;
+        trace.ipcState = 'fulfilled';
+        return value;
+      } catch (error) {
+        trace.ipcState = 'rejected';
+        throw error;
       } finally {
         trace.ipcReply = performance.now();
       }
@@ -1052,7 +1340,30 @@ if (recordSnapshotLatency) {
 }
 
 app.on('web-contents-created', (_event, contents) => {
-  contents.once('render-process-gone', () => fail(new Error('受控WebContents异常退出')));
+  contents.once('render-process-gone', () => {
+    if (turnoverLoadDiagnostic && !contents.isDestroyed())
+      recordNavigationStage('renderer-gone', contents.getURL(), contents);
+    fail(new Error('受控WebContents异常退出'));
+  });
+  if (turnoverLoadDiagnostic) {
+    contents.on('did-start-navigation', (event) => {
+      if (event.isMainFrame && !event.isSameDocument)
+        recordNavigationStage('main-start', event.url, contents);
+    });
+    contents.on('did-navigate', (_event, url) =>
+      recordNavigationStage('main-commit', url, contents),
+    );
+    contents.on('dom-ready', () => recordNavigationStage('dom-ready', contents.getURL(), contents));
+    contents.on('did-finish-load', () =>
+      recordNavigationStage('load-finish', contents.getURL(), contents),
+    );
+    contents.on('did-stop-loading', () =>
+      recordNavigationStage('load-stop', contents.getURL(), contents),
+    );
+    contents.on('did-fail-load', (_event, code, _description, url, isMainFrame) => {
+      if (isMainFrame) recordNavigationStage('load-fail', url, contents, code);
+    });
+  }
   if (!snapshotPhasesDiagnostic && !recordSnapshotLatency) return;
   const execute = contents.executeJavaScriptInIsolatedWorld.bind(contents);
   contents.executeJavaScriptInIsolatedWorld = (world, scripts, userGesture) => {
@@ -1063,7 +1374,9 @@ app.on('web-contents-created', (_event, contents) => {
       scripts.length === 1 &&
       userGesture === false &&
       url.startsWith(base + '/page/') &&
-      /^\/page\/[0-9]\?g=0$/u.test(url.slice(base.length)) &&
+      (traceTurnover ? /^\/page\/[0-9]\?g=[012]$/u : /^\/page\/[0-9]\?g=0$/u).test(
+        url.slice(base.length),
+      ) &&
       source?.startsWith('(function collectInDocument(collect)') &&
       source.includes('snapshot: collect()') &&
       source.includes('function collectSnapshot(')
@@ -1078,9 +1391,26 @@ app.on('web-contents-created', (_event, contents) => {
           '隔离采集未绑定原普通IPC或页面',
         );
         trace.collectorSubmit = performance.now();
-        return execute(world, scripts, userGesture).finally(() => {
+        let execution: Promise<unknown>;
+        try {
+          execution = execute(world, scripts, userGesture);
+        } catch (error) {
           trace.collectorFinish = performance.now();
-        });
+          trace.collectorState = 'rejected';
+          throw error;
+        }
+        return execution.then(
+          (value: unknown) => {
+            trace.collectorFinish = performance.now();
+            trace.collectorState = 'fulfilled';
+            return value;
+          },
+          (error: unknown) => {
+            trace.collectorFinish = performance.now();
+            trace.collectorState = 'rejected';
+            throw error;
+          },
+        );
       }
       return execute(world, scripts, userGesture).then((result: unknown) => {
         const token =

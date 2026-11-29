@@ -121,6 +121,9 @@ namespace AIbrowse.Performance
             public int RootExitNativeError;
             public bool SampleListObserved;
             public int PidListExpansions, SampledIdentities;
+            public int OmittedExitsConfirmed, OmittedLiveSamples;
+            public string QpcFrequency;
+            internal bool TraceLifecycle;
             public PidListObservation PidListFirst, PidListLast, ExpandedPidListFirst, ExpandedPidListLast;
             public System.Collections.Generic.List<ResourcePoint> ResourcePoints = new System.Collections.Generic.List<ResourcePoint>();
             public System.Collections.Generic.List<IdentityLifetime> IdentityLifetimes = new System.Collections.Generic.List<IdentityLifetime>();
@@ -134,6 +137,8 @@ namespace AIbrowse.Performance
         }
         public sealed class IdentityLifetime {
             public uint ProcessId; public string CreatedFileTime; public long FirstObservedMs, LastObservedMs; public long? RetiredObservedMs;
+            public string LastUnsignaledBeforeQpc, LastUnsignaledAfterQpc, FirstSignaledBeforeQpc, FirstSignaledAfterQpc;
+            public string RetiredObservedQpc, ExitFileTime;
         }
         public sealed class PidListObservation {
             public uint Capacity, Assigned, Count, ReturnedBytes;
@@ -146,7 +151,7 @@ namespace AIbrowse.Performance
             PidListAllocate, PidListDeadline, PidListRead, PidListMembership, SamplePid, PriorHandleWait, SampleOpen,
             SampleTimes, SampleMembership, SampleHandleBudget, SampleWait, SampleCurrentTimes,
             SampleCurrentMembership, SampleActiveBudget, SampleMemory, SampleSum,
-            SampleRetireWait, SampleRetireTimes, SampleResourceBudget, Sleep
+            SampleRetireWait, SampleRetireTimes, SampleRetireMembership, SampleResourceBudget, Sleep
         }
         private sealed class NativeDiagnostic {
             public NativeStage Stage;
@@ -181,6 +186,7 @@ namespace AIbrowse.Performance
         private static readonly System.Collections.Generic.List<SafeFileHandle> retained = new System.Collections.Generic.List<SafeFileHandle>();
         public const ulong CommitBytes = 2147483648UL;
         public const ulong RssBytes = 1073741824UL;
+        private const int LifetimePollMs=100;
         [StructLayout(LayoutKind.Sequential)] private struct FileInfo {
             public uint Attributes,CreationLow,CreationHigh,AccessLow,AccessHigh,WriteLow,WriteHigh,Volume,SizeHigh,SizeLow,Links,IndexHigh,IndexLow;
         }
@@ -233,9 +239,42 @@ namespace AIbrowse.Performance
 
         private static string Identity(uint pid,long created) { return pid.ToString(System.Globalization.CultureInfo.InvariantCulture)+":"+created.ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
-        private sealed class Sampled { public SafeFileHandle Handle; public long Created; public IdentityLifetime Lifetime; }
+        private sealed class Sampled {
+            public SafeFileHandle Handle; public long Created; public IdentityLifetime Lifetime;
+            public bool TraceLifecycle;
+            internal long LastUnsignaledBefore, LastUnsignaledAfter, FirstSignaledBefore, FirstSignaledAfter;
+        }
+        private static string QpcText(long value) {
+            return value>0?value.ToString(System.Globalization.CultureInfo.InvariantCulture):null;
+        }
+        private static uint ObserveProcessWait(Sampled sample,uint timeout) {
+            if(!sample.TraceLifecycle)return WaitForSingleObject(sample.Handle,timeout);
+            long before=Stopwatch.GetTimestamp();
+            uint wait=WaitForSingleObject(sample.Handle,timeout);
+            // Leave the failing native call's last error untouched for the caller.
+            if(wait!=0&&wait!=258)return wait;
+            long after=Stopwatch.GetTimestamp();
+            if(wait==258) {
+                sample.LastUnsignaledBefore=before;sample.LastUnsignaledAfter=after;
+            } else if(sample.FirstSignaledAfter==0) {
+                sample.FirstSignaledBefore=before;sample.FirstSignaledAfter=after;
+            }
+            return wait;
+        }
+        private static void SaveLifecycleClock(Sampled sample) {
+            sample.Lifetime.LastUnsignaledBeforeQpc=QpcText(sample.LastUnsignaledBefore);
+            sample.Lifetime.LastUnsignaledAfterQpc=QpcText(sample.LastUnsignaledAfter);
+            sample.Lifetime.FirstSignaledBeforeQpc=QpcText(sample.FirstSignaledBefore);
+            sample.Lifetime.FirstSignaledAfterQpc=QpcText(sample.FirstSignaledAfter);
+        }
         private static void Retire(Sampled sample,long elapsed) {
-            if(sample.Lifetime.RetiredObservedMs==null)sample.Lifetime.RetiredObservedMs=elapsed;
+            if(sample.Lifetime.RetiredObservedMs!=null)return;
+            sample.Lifetime.RetiredObservedMs=elapsed;
+            if(!sample.TraceLifecycle)return;
+            sample.Lifetime.RetiredObservedQpc=QpcText(Stopwatch.GetTimestamp());
+            SaveLifecycleClock(sample);
+            if(sample.FirstSignaledAfter!=0&&GetProcessTimes(sample.Handle,out long current,out long exited,out _,out _)&&current==sample.Created&&exited>=current)
+                sample.Lifetime.ExitFileTime=QpcText(exited);
         }
         // This bounded diagnostic never changes the failure, member count, or ownership gate.
         private static string FailedImage(Sampled sample,uint pid,SafeFileHandle job,Result result,Stopwatch budget,int workMs) {
@@ -257,33 +296,65 @@ namespace AIbrowse.Performance
             diagnostic.Stage=NativeStage.PidListDeadline;
             if(budget.ElapsedMilliseconds>=workMs) {result.Failure="deadline";throw new InvalidOperationException("采样已超过原工作期限");}
         }
-        private static void ConfirmOmittedExit(uint pid,Sampled sample,Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs,long retireDeadline) {
-            diagnostic.Pid=pid;
-            diagnostic.Wait=0;
-            CheckSampleTime(result,diagnostic,budget,workMs);
+        private static uint ReadRetirementWait(Sampled sample,NativeDiagnostic diagnostic,uint timeout) {
             diagnostic.Stage=NativeStage.SampleRetireWait;
-            uint left=(uint)Math.Max(0,Math.Min(retireDeadline,workMs)-budget.ElapsedMilliseconds);
-            uint wait=WaitForSingleObject(sample.Handle,left);diagnostic.Wait=wait;
-            if(wait==258)throw new InvalidOperationException("活成员未出现在完整Job列表");
-            if(wait!=0)throw new Win32Exception(Marshal.GetLastWin32Error());
+            uint wait=ObserveProcessWait(sample,timeout);diagnostic.Wait=wait;
+            if(wait!=0&&wait!=258)throw new Win32Exception(Marshal.GetLastWin32Error());
+            return wait;
+        }
+        private static void VerifyRetirementIdentity(Sampled sample,NativeDiagnostic diagnostic) {
             diagnostic.Stage=NativeStage.SampleRetireTimes;
             if(!GetProcessTimes(sample.Handle,out long current,out _,out _,out _))throw new Win32Exception(Marshal.GetLastWin32Error());
             if(current!=sample.Created)throw new InvalidOperationException("退休实体身份无效");
+        }
+        private static bool KeepUnlisted(uint pid,Sampled sample,SafeFileHandle job,Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs) {
+            diagnostic.Pid=pid;
+            diagnostic.Wait=0;
+            CheckSampleTime(result,diagnostic,budget,workMs);
+            uint wait=ReadRetirementWait(sample,diagnostic,0);
+            VerifyRetirementIdentity(sample,diagnostic);
+            if(wait==258) {
+                diagnostic.Stage=NativeStage.SampleRetireMembership;
+                if(!IsProcessInJob(sample.Handle,job,out bool member))throw new Win32Exception(Marshal.GetLastWin32Error());
+                if(member) {CheckSampleTime(result,diagnostic,budget,workMs);return true;}
+                // The member lookup can run after the process has exited. Recheck the same handle.
+                if(ReadRetirementWait(sample,diagnostic,0)!=0) {
+                    diagnostic.Stage=NativeStage.SampleRetireMembership;
+                    throw new InvalidOperationException("缺席存活实体未能证明Job归属");
+                }
+                VerifyRetirementIdentity(sample,diagnostic);
+            }
             CheckSampleTime(result,diagnostic,budget,workMs);
             Retire(sample,budget.ElapsedMilliseconds);
+            result.OmittedExitsConfirmed++;
+            return false;
         }
-        private static ulong SampleJob(SafeFileHandle job,System.Collections.Generic.Dictionary<uint,Sampled> held,System.Collections.Generic.HashSet<string> retired,Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs,ref long nextResourceMs) {
+        private static void ReleaseRetired(uint pid,Sampled sample,System.Collections.Generic.Dictionary<uint,Sampled> held,
+            System.Collections.Generic.HashSet<string> retired,long observed) {
+            Retire(sample,observed);retired.Add(Identity(pid,sample.Created));sample.Handle.Dispose();held.Remove(pid);
+        }
+        private static bool RetiredDuringRead(uint pid,Sampled sample,System.Collections.Generic.Dictionary<uint,Sampled> held,
+            System.Collections.Generic.HashSet<string> retired,Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs) {
+            CheckSampleTime(result,diagnostic,budget,workMs);
+            if(ReadRetirementWait(sample,diagnostic,0)!=0)return false;
+            VerifyRetirementIdentity(sample,diagnostic);
+            CheckSampleTime(result,diagnostic,budget,workMs);
+            ReleaseRetired(pid,sample,held,retired,budget.ElapsedMilliseconds);
+            return true;
+        }
+        private static ulong SampleJob(SafeFileHandle job,System.Collections.Generic.Dictionary<uint,Sampled> held,System.Collections.Generic.HashSet<string> retired,Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs,ulong treeLimit,ref long nextResourceMs) {
             diagnostic.ListObserved=false;diagnostic.Assigned=0;diagnostic.Count=0;diagnostic.Pid=0;diagnostic.Wait=0;
             result.PidListFirst=null;result.PidListLast=null;
             CheckSampleTime(result,diagnostic,budget,workMs);
             diagnostic.Stage=NativeStage.PidListAllocate;
-            const int maximumBytes=8+128*8;
+            const uint maximumCapacity=128;
+            const int maximumBytes=8+(int)maximumCapacity*8;
             IntPtr buffer=Marshal.AllocHGlobal(maximumBytes);
             try {
                 int count=0;
                 for(int attempt=0;attempt<2;attempt++) {
                     CheckSampleTime(result,diagnostic,budget,workMs);
-                    uint capacity=attempt==0?32u:128u,bytes=8+capacity*8;
+                    uint capacity=attempt==0?32u:maximumCapacity,bytes=8+capacity*8;
                     // Failed-call bytes are diagnostics only. Never trust them as a member list.
                     Marshal.Copy(new byte[maximumBytes],0,buffer,maximumBytes);
                     diagnostic.Stage=NativeStage.PidListRead;
@@ -295,18 +366,23 @@ namespace AIbrowse.Performance
                     result.PidListLast=observation;
                     diagnostic.Assigned=unchecked((int)observation.Assigned);diagnostic.Count=unchecked((int)observation.Count);diagnostic.ListObserved=success;
                     if(attempt==1)result.ExpandedPidListLast=observation;
-                    if(!success) {
-                        if(error==234&&attempt==0) {
-                            result.PidListExpansions++;result.ExpandedPidListFirst=observation;result.ExpandedPidListLast=null;
-                            continue;
+                    if(success) {
+                        diagnostic.Stage=NativeStage.PidListMembership;
+                        if(observation.Count>capacity||observation.Assigned<observation.Count||observation.Assigned>maximumCapacity||
+                           returned>bytes||returned<8+observation.Count*8)
+                            throw new InvalidOperationException("Job成员集合布局无效");
+                        if(observation.Assigned==observation.Count) {
+                            count=checked((int)observation.Count);
+                            break;
                         }
-                        throw new Win32Exception(error);
                     }
-                    diagnostic.Stage=NativeStage.PidListMembership;
-                    if(observation.Count>capacity||observation.Assigned!=observation.Count||returned>bytes||returned<8+observation.Count*8)
-                        throw new InvalidOperationException("Job成员集合不完整或无效");
-                    count=checked((int)observation.Count);
-                    break;
+                    // A successful read can still report a truncated list. Never sample that list.
+                    if(attempt==0&&(success||error==234)) {
+                        result.PidListExpansions++;result.ExpandedPidListFirst=observation;result.ExpandedPidListLast=null;
+                        continue;
+                    }
+                    if(!success)throw new Win32Exception(error);
+                    throw new InvalidOperationException("Job成员集合扩容后仍不完整");
                 }
                 // Validate the entire list before opening even the first process.
                 var pids=new uint[count];var unique=new System.Collections.Generic.HashSet<uint>();
@@ -316,26 +392,35 @@ namespace AIbrowse.Performance
                     if(pid==0||!unique.Add(pid))throw new InvalidOperationException("Job成员身份重复或无效");
                     pids[i]=pid;
                 }
-                // A complete Job list can omit a process whose kernel object has not signaled yet.
-                // Require that exact previous handle to exit before starting the resource measurements.
-                long retireDeadline=budget.ElapsedMilliseconds+10;
+                // Keep exact, independently confirmed members that were omitted by the enumeration.
+                var candidates=new System.Collections.Generic.List<uint>(pids);
                 foreach(uint pid in held.Keys.Where(value=>!unique.Contains(value)).ToArray()) {
                     Sampled sample=held[pid];
-                    ConfirmOmittedExit(pid,sample,result,diagnostic,budget,workMs,retireDeadline);
-                    retired.Add(Identity(pid,sample.Created));sample.Handle.Dispose();held.Remove(pid);
+                    if(KeepUnlisted(pid,sample,job,result,diagnostic,budget,workMs))candidates.Add(pid);
+                    else ReleaseRetired(pid,sample,held,retired,budget.ElapsedMilliseconds);
                 }
                 ulong tree=0,privateBytes=0,handles=0;uint activeCandidates=0;
                 bool captureMembers=budget.ElapsedMilliseconds>=nextResourceMs;
                 System.Collections.Generic.List<ResourceMember> resourceMembers=captureMembers?new System.Collections.Generic.List<ResourceMember>():null;
-                foreach(uint pid in pids) {
+                foreach(uint pid in candidates) {
                     CheckSampleTime(result,diagnostic,budget,workMs);
                     diagnostic.Pid=pid;diagnostic.Wait=0;
                     Sampled sample;
                     diagnostic.Stage=NativeStage.PriorHandleWait;
                     bool known=held.TryGetValue(pid,out sample);
-                    uint priorWait=known?WaitForSingleObject(sample.Handle,0):0;
+                    uint priorWait=known?ObserveProcessWait(sample,0):0;
                     diagnostic.Wait=priorWait;
                     if(known&&priorWait!=0&&priorWait!=258)throw new Win32Exception(Marshal.GetLastWin32Error());
+                    bool listed=unique.Contains(pid);
+                    if(!listed) {
+                        if(!known)throw new InvalidOperationException("缺席采样实体失去原句柄");
+                        if(priorWait==0) {
+                            VerifyRetirementIdentity(sample,diagnostic);
+                            CheckSampleTime(result,diagnostic,budget,workMs);
+                            ReleaseRetired(pid,sample,held,retired,budget.ElapsedMilliseconds);
+                            result.OmittedExitsConfirmed++;continue;
+                        }
+                    }
                     if(!known||priorWait==0) {
                         // Never sample an unverified PID. A transient open failure rejects this run.
                         diagnostic.Stage=NativeStage.SampleOpen;
@@ -360,38 +445,41 @@ namespace AIbrowse.Performance
                             var lifetime=new IdentityLifetime {ProcessId=pid,CreatedFileTime=created.ToString(System.Globalization.CultureInfo.InvariantCulture),
                                 FirstObservedMs=budget.ElapsedMilliseconds,LastObservedMs=budget.ElapsedMilliseconds,RetiredObservedMs=null};
                             result.IdentityLifetimes.Add(lifetime);
-                            sample=new Sampled {Handle=handle,Created=created,Lifetime=lifetime};held[pid]=sample;handle=null;result.SampledIdentities++;
+                            sample=new Sampled {Handle=handle,Created=created,Lifetime=lifetime,TraceLifecycle=result.TraceLifecycle};held[pid]=sample;handle=null;result.SampledIdentities++;
                         } finally {if(handle!=null)handle.Dispose();}
                     }
                     diagnostic.Stage=NativeStage.SampleWait;
-                    uint wait=WaitForSingleObject(sample.Handle,0);diagnostic.Wait=wait;
+                    uint wait=ObserveProcessWait(sample,0);diagnostic.Wait=wait;
                     if(wait!=0&&wait!=258)throw new Win32Exception(Marshal.GetLastWin32Error());
                     diagnostic.Stage=NativeStage.SampleCurrentTimes;
                     if(!GetProcessTimes(sample.Handle,out long current,out _,out _,out _))throw new Win32Exception(Marshal.GetLastWin32Error());
                     if(current!=sample.Created)throw new InvalidOperationException();
-                    diagnostic.Stage=NativeStage.SampleCurrentMembership;
-                    if(!IsProcessInJob(sample.Handle,job,out bool still))throw new Win32Exception(Marshal.GetLastWin32Error());
-                    if(!still)throw new InvalidOperationException();
                     if(wait==0) {
                         // A proven exited identity needs no held reference; rejected processes can otherwise remain accounted.
-                        Retire(sample,budget.ElapsedMilliseconds);retired.Add(Identity(pid,sample.Created));sample.Handle.Dispose();held.Remove(pid);continue;
+                        CheckSampleTime(result,diagnostic,budget,workMs);
+                        ReleaseRetired(pid,sample,held,retired,budget.ElapsedMilliseconds);continue;
+                    }
+                    diagnostic.Stage=NativeStage.SampleCurrentMembership;
+                    if(!IsProcessInJob(sample.Handle,job,out bool still))throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if(!still) {
+                        if(RetiredDuringRead(pid,sample,held,retired,result,diagnostic,budget,workMs))continue;
+                        diagnostic.Stage=NativeStage.SampleCurrentMembership;
+                        throw new InvalidOperationException("仍存活实体未能证明Job归属");
                     }
                     diagnostic.Stage=NativeStage.SampleActiveBudget;
-                    if(++activeCandidates>result.ProcessLimit) {
+                    if(activeCandidates>=result.ProcessLimit) {
                         result.FailedSampleImage=FailedImage(sample,pid,job,result,budget,workMs);
                         throw new InvalidOperationException("采样活成员超过原进程限额");
                     }
                     diagnostic.Stage=NativeStage.SampleMemory;
                     var memory=new MemoryCounters {Size=(uint)Marshal.SizeOf<MemoryCounters>()};
-                    if(!GetProcessMemoryInfo(sample.Handle,ref memory,memory.Size))throw new Win32Exception(Marshal.GetLastWin32Error());
+                    if(!GetProcessMemoryInfo(sample.Handle,ref memory,memory.Size)) {
+                        int nativeError=Marshal.GetLastWin32Error();
+                        if(RetiredDuringRead(pid,sample,held,retired,result,diagnostic,budget,workMs))continue;
+                        diagnostic.Stage=NativeStage.SampleMemory;
+                        throw new Win32Exception(nativeError);
+                    }
                     ulong rss=memory.WorkingSet.ToUInt64();
-                    privateBytes=checked(privateBytes+memory.PrivateUsage.ToUInt64());
-                    if(!GetProcessHandleCount(sample.Handle,out uint handleCount))throw new Win32Exception(Marshal.GetLastWin32Error());
-                    handles=checked(handles+handleCount);
-                    sample.Lifetime.LastObservedMs=budget.ElapsedMilliseconds;
-                    if(captureMembers)resourceMembers.Add(new ResourceMember {ProcessId=pid,
-                        CreatedFileTime=sample.Created.ToString(System.Globalization.CultureInfo.InvariantCulture),RssBytes=rss,
-                        PrivateBytes=memory.PrivateUsage.ToUInt64(),Handles=handleCount});
                     if(rss>result.RssPeakBytes) {
                         result.RssPeakBytes=rss;
                         result.RssPeakProcessId=pid;
@@ -399,8 +487,28 @@ namespace AIbrowse.Performance
                         result.RssPeakRole=pid==result.ProcessId&&sample.Created==result.CreatedFileTime?"root":"other";
                         result.RssPeakSampleAttempt=result.Samples+1;
                     }
+                    ulong observedTree=checked(tree+rss);
+                    if(rss>RssBytes||observedTree>treeLimit) {
+                        result.TreeRssPeakBytes=Math.Max(result.TreeRssPeakBytes,observedTree);
+                        result.Failure="rss-sample-limit";
+                        throw new InvalidOperationException("采样RSS超过原限额");
+                    }
+                    if(!GetProcessHandleCount(sample.Handle,out uint handleCount)) {
+                        int nativeError=Marshal.GetLastWin32Error();
+                        if(RetiredDuringRead(pid,sample,held,retired,result,diagnostic,budget,workMs))continue;
+                        diagnostic.Stage=NativeStage.SampleMemory;
+                        throw new Win32Exception(nativeError);
+                    }
+                    activeCandidates++;
+                    if(!listed)result.OmittedLiveSamples++;
+                    privateBytes=checked(privateBytes+memory.PrivateUsage.ToUInt64());
+                    handles=checked(handles+handleCount);
+                    sample.Lifetime.LastObservedMs=budget.ElapsedMilliseconds;
+                    if(captureMembers)resourceMembers.Add(new ResourceMember {ProcessId=pid,
+                        CreatedFileTime=sample.Created.ToString(System.Globalization.CultureInfo.InvariantCulture),RssBytes=rss,
+                        PrivateBytes=memory.PrivateUsage.ToUInt64(),Handles=handleCount});
                     diagnostic.Stage=NativeStage.SampleSum;
-                    tree=checked(tree+memory.WorkingSet.ToUInt64());
+                    tree=observedTree;
                 }
                 if(captureMembers) {
                     diagnostic.Stage=NativeStage.SampleResourceBudget;
@@ -415,11 +523,14 @@ namespace AIbrowse.Performance
             } finally {Marshal.FreeHGlobal(buffer);}
         }
         public static Result Execute(string mode, string executable, string entry, string argument, string directory, string runId, int workMs) {
+            return Execute(mode,executable,entry,argument,directory,runId,workMs,false);
+        }
+        public static Result Execute(string mode, string executable, string entry, string argument, string directory, string runId, int workMs, bool traceLifecycle) {
             uint modeProcesses=ModeProcesses(mode);
             if (IntPtr.Size != 8 || workMs < 1 || workMs > (mode == "performance" ? 7500000 : mode == "transfer" ? 3060000 : 120000) ||
                 !System.Text.RegularExpressions.Regex.IsMatch(runId, "\\A[0-9a-f]{32}\\z"))
                 throw new InvalidOperationException("固定Job参数无效");
-            var result = new Result { JobId=runId };
+            var result = new Result { JobId=runId,TraceLifecycle=traceLifecycle,QpcFrequency=traceLifecycle?QpcText(Stopwatch.Frequency):null };
             var budget = Stopwatch.StartNew();
             SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, Name(runId));
             int creationError=Marshal.GetLastWin32Error();
@@ -476,15 +587,15 @@ namespace AIbrowse.Performance
                 }
                 result.Failure=null;
                 long nextResourceMs=0;
+                ulong treeLimit=mode=="import"?RssBytes:2*RssBytes;
                 for (;;) {
                     diagnostic.Stage=NativeStage.ActiveCount;
                     result.ActiveAtEnd=Active(job);
                     if(result.ActiveAtEnd==0) {result.ActualZero=true;break;}
                     if(budget.ElapsedMilliseconds>=workMs) {result.Failure="deadline";break;}
-                    ulong tree=SampleJob(job, sampled, retired, result,diagnostic,budget,workMs,ref nextResourceMs);
+                    ulong tree=SampleJob(job, sampled, retired, result,diagnostic,budget,workMs,treeLimit,ref nextResourceMs);
                     result.TreeRssPeakBytes=Math.Max(result.TreeRssPeakBytes,tree);
-                    if(result.RssPeakBytes>RssBytes || tree>(mode == "import" ? RssBytes : 2*RssBytes)) {result.Failure="rss-sample-limit";break;}
-                    diagnostic.Stage=NativeStage.Sleep;Thread.Sleep(100);
+                    diagnostic.Stage=NativeStage.Sleep;Thread.Sleep(LifetimePollMs);
                 }
             } catch(Exception error) {RecordNativeFailure(result,diagnostic,error);}
             finally {
@@ -506,8 +617,10 @@ namespace AIbrowse.Performance
                     }
                     if(!result.ActualZero)RecordExitFailure(result,"job-exit-unknown");
                 }
+                Stopwatch exitClock=closing??budget;
+                long exitDeadline=closing==null?Math.Min(workMs,budget.ElapsedMilliseconds+10000):30000;
                 if(result.ActualZero && process!=null) {
-                    uint left=(uint)Math.Max(0,closing==null?Math.Min(10000,workMs-budget.ElapsedMilliseconds):30000-closing.ElapsedMilliseconds);
+                    uint left=(uint)Math.Max(0,exitDeadline-exitClock.ElapsedMilliseconds);
                     if(closing!=null&&left==0) {result.ActualZero=false;RecordExitFailure(result,"exit-deadline");}
                     else {
                         uint wait=WaitForSingleObject(process,left);
@@ -515,6 +628,17 @@ namespace AIbrowse.Performance
                         if(wait==uint.MaxValue)result.RootExitNativeError=Marshal.GetLastWin32Error();
                         if(wait!=0) {result.ActualZero=false;RecordExitFailure(result,"exact-process-exit-unknown");}
                         else if(closing!=null&&closing.ElapsedMilliseconds>=30000) {result.ActualZero=false;RecordExitFailure(result,"exit-deadline");}
+                    }
+                }
+                if(result.ActualZero) {
+                    foreach(var item in sampled.Values) {
+                        uint left=(uint)Math.Max(0,exitDeadline-exitClock.ElapsedMilliseconds);
+                        uint wait=ObserveProcessWait(item,left);
+                        if(wait!=0||!GetProcessTimes(item.Handle,out long observed,out _,out _,out _)||observed!=item.Created||
+                            exitClock.ElapsedMilliseconds>=exitDeadline) {
+                            result.ActualZero=false;RecordExitFailure(result,"known-child-exit-unknown");break;
+                        }
+                        Retire(item,budget.ElapsedMilliseconds);
                     }
                 }
                 if(result.ActualZero) {
@@ -528,6 +652,7 @@ namespace AIbrowse.Performance
                     } else {result.LimitsVerified=false;RecordExitFailure(result,"limits-unknown");}
                     foreach(var item in sampled.Values)item.Handle.Dispose(); if(process!=null)process.Dispose();job.Dispose();
                 } else {
+                    if(traceLifecycle)foreach(var item in sampled.Values)SaveLifecycleClock(item);
                     result.OwnershipRetained=true;RecordExitFailure(result,"ownership-retained");
                     lock(retained) {retained.Add(job);if(process!=null)retained.Add(process);foreach(var item in sampled.Values)retained.Add(item.Handle);}
                 }
