@@ -1,6 +1,8 @@
 using System;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -120,10 +122,11 @@ namespace AIbrowse.Performance
             public uint? RootExitWait;
             public int RootExitNativeError;
             public bool SampleListObserved;
-            public int PidListExpansions, SampledIdentities;
+            public int PidListExpansions, PidListRechecks, SampledIdentities;
             public int OmittedExitsConfirmed, OmittedLiveSamples;
             public string QpcFrequency;
             internal bool TraceLifecycle;
+            public string ClockOriginBeforeQpc, ClockOriginAfterQpc;
             public PidListObservation PidListFirst, PidListLast, ExpandedPidListFirst, ExpandedPidListLast;
             public System.Collections.Generic.List<ResourcePoint> ResourcePoints = new System.Collections.Generic.List<ResourcePoint>();
             public System.Collections.Generic.List<IdentityLifetime> IdentityLifetimes = new System.Collections.Generic.List<IdentityLifetime>();
@@ -151,7 +154,7 @@ namespace AIbrowse.Performance
             PidListAllocate, PidListDeadline, PidListRead, PidListMembership, SamplePid, PriorHandleWait, SampleOpen,
             SampleTimes, SampleMembership, SampleHandleBudget, SampleWait, SampleCurrentTimes,
             SampleCurrentMembership, SampleActiveBudget, SampleMemory, SampleSum,
-            SampleRetireWait, SampleRetireTimes, SampleRetireMembership, SampleResourceBudget, Sleep
+            SampleRetireWait, SampleRetireTimes, SampleRetireMembership, SampleResourceBudget, TurnoverPermit, Sleep
         }
         private sealed class NativeDiagnostic {
             public NativeStage Stage;
@@ -243,6 +246,60 @@ namespace AIbrowse.Performance
             public SafeFileHandle Handle; public long Created; public IdentityLifetime Lifetime;
             public bool TraceLifecycle;
             internal long LastUnsignaledBefore, LastUnsignaledAfter, FirstSignaledBefore, FirstSignaledAfter;
+        }
+        private sealed class TurnoverPermit {
+            private readonly string directory;
+            private int sequence;
+            private Sampled bound;
+
+            internal TurnoverPermit(string directory) {
+                this.directory=directory;
+                if(Directory.Exists(directory)||File.Exists(directory))
+                    throw new InvalidOperationException("周转回执目录已经存在");
+                Directory.CreateDirectory(directory);
+            }
+            private string PathFor(string phase) {
+                return Path.Combine(directory,sequence.ToString(CultureInfo.InvariantCulture)+"."+phase);
+            }
+            private void Publish(string phase,string text) {
+                string target=PathFor(phase),temporary=target+".tmp";
+                using(var stream=new FileStream(temporary,FileMode.CreateNew,FileAccess.Write,FileShare.None))
+                using(var writer=new StreamWriter(stream,new UTF8Encoding(false))) writer.Write(text);
+                File.Move(temporary,target);
+            }
+            internal void Observe(SafeFileHandle job,System.Collections.Generic.Dictionary<uint,Sampled> held,
+                Result result,NativeDiagnostic diagnostic,Stopwatch budget,int workMs) {
+                if(sequence==20)return;
+                diagnostic.Stage=NativeStage.TurnoverPermit;
+                if(bound==null) {
+                    var request=new System.IO.FileInfo(PathFor("request"));
+                    if(!request.Exists)return;
+                    if(request.Length<1||request.Length>10||request.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                        throw new InvalidOperationException("周转绑定请求无效");
+                    string value=File.ReadAllText(request.FullName);
+                    if(!uint.TryParse(value,NumberStyles.None,CultureInfo.InvariantCulture,out uint pid)||
+                        pid==0||value!=pid.ToString(CultureInfo.InvariantCulture)||!held.TryGetValue(pid,out Sampled sample)||
+                        sample.Lifetime.RetiredObservedMs!=null)
+                        throw new InvalidOperationException("周转实体未持有确切Job句柄");
+                    if(ObserveProcessWait(sample,0)!=258)
+                        throw new InvalidOperationException("周转实体绑定时已失去活句柄");
+                    if(!GetProcessTimes(sample.Handle,out long created,out _,out _,out _)||created!=sample.Created||
+                        !IsProcessInJob(sample.Handle,job,out bool member)||!member)
+                        throw new InvalidOperationException("周转实体身份或Job归属改变");
+                    CheckSampleTime(result,diagnostic,budget,workMs);
+                    Publish("bound",Identity(pid,created));
+                    bound=sample;
+                } else if(bound.Lifetime.RetiredObservedMs is long retired) {
+                    if(bound.FirstSignaledAfter==0||bound.Lifetime.FirstSignaledAfterQpc==null||
+                        bound.Lifetime.ExitFileTime==null)
+                        throw new InvalidOperationException("周转实体缺少精确退出信号");
+                    CheckSampleTime(result,diagnostic,budget,workMs);
+                    Publish("retired",Identity(bound.Lifetime.ProcessId,bound.Created)+":"+
+                        retired.ToString(CultureInfo.InvariantCulture)+":"+bound.Lifetime.FirstSignaledAfterQpc);
+                    bound=null;
+                    sequence++;
+                }
+            }
         }
         private static string QpcText(long value) {
             return value>0?value.ToString(System.Globalization.CultureInfo.InvariantCulture):null;
@@ -352,7 +409,7 @@ namespace AIbrowse.Performance
             IntPtr buffer=Marshal.AllocHGlobal(maximumBytes);
             try {
                 int count=0;
-                for(int attempt=0;attempt<2;attempt++) {
+                for(int attempt=0;attempt<4;attempt++) {
                     CheckSampleTime(result,diagnostic,budget,workMs);
                     uint capacity=attempt==0?32u:maximumCapacity,bytes=8+capacity*8;
                     // Failed-call bytes are diagnostics only. Never trust them as a member list.
@@ -365,7 +422,7 @@ namespace AIbrowse.Performance
                     if(attempt==0)result.PidListFirst=observation;
                     result.PidListLast=observation;
                     diagnostic.Assigned=unchecked((int)observation.Assigned);diagnostic.Count=unchecked((int)observation.Count);diagnostic.ListObserved=success;
-                    if(attempt==1)result.ExpandedPidListLast=observation;
+                    if(attempt>0)result.ExpandedPidListLast=observation;
                     if(success) {
                         diagnostic.Stage=NativeStage.PidListMembership;
                         if(observation.Count>capacity||observation.Assigned<observation.Count||observation.Assigned>maximumCapacity||
@@ -382,7 +439,10 @@ namespace AIbrowse.Performance
                         continue;
                     }
                     if(!success)throw new Win32Exception(error);
-                    throw new InvalidOperationException("Job成员集合扩容后仍不完整");
+                    if(attempt==3)throw new InvalidOperationException("Job成员集合有界重读后仍不完整");
+                    CheckSampleTime(result,diagnostic,budget,workMs);
+                    result.PidListRechecks++;
+                    Thread.Sleep(5);
                 }
                 // Validate the entire list before opening even the first process.
                 var pids=new uint[count];var unique=new System.Collections.Generic.HashSet<uint>();
@@ -526,12 +586,22 @@ namespace AIbrowse.Performance
             return Execute(mode,executable,entry,argument,directory,runId,workMs,false);
         }
         public static Result Execute(string mode, string executable, string entry, string argument, string directory, string runId, int workMs, bool traceLifecycle) {
+            return Execute(mode,executable,entry,argument,directory,runId,workMs,traceLifecycle,false);
+        }
+        public static Result Execute(string mode, string executable, string entry, string argument, string directory, string runId, int workMs, bool traceLifecycle, bool gateTurnover) {
             uint modeProcesses=ModeProcesses(mode);
             if (IntPtr.Size != 8 || workMs < 1 || workMs > (mode == "performance" ? 7500000 : mode == "transfer" ? 3060000 : 120000) ||
-                !System.Text.RegularExpressions.Regex.IsMatch(runId, "\\A[0-9a-f]{32}\\z"))
+                !System.Text.RegularExpressions.Regex.IsMatch(runId, "\\A[0-9a-f]{32}\\z") ||
+                (gateTurnover && (mode!="performance" || !traceLifecycle)))
                 throw new InvalidOperationException("固定Job参数无效");
             var result = new Result { JobId=runId,TraceLifecycle=traceLifecycle,QpcFrequency=traceLifecycle?QpcText(Stopwatch.Frequency):null };
+            long clockOriginBefore=gateTurnover?Stopwatch.GetTimestamp():0;
             var budget = Stopwatch.StartNew();
+            if(gateTurnover) {
+                long clockOriginAfter=Stopwatch.GetTimestamp();
+                result.ClockOriginBeforeQpc=QpcText(clockOriginBefore);
+                result.ClockOriginAfterQpc=QpcText(clockOriginAfter);
+            }
             SafeFileHandle job = CreateJobObjectW(IntPtr.Zero, Name(runId));
             int creationError=Marshal.GetLastWin32Error();
             if(job.IsInvalid || creationError==183) {job.Dispose();throw new InvalidOperationException("无法创建唯一Job");}
@@ -540,6 +610,7 @@ namespace AIbrowse.Performance
             var retired = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
             var diagnostic=new NativeDiagnostic();
             try {
+                var turnover=gateTurnover?new TurnoverPermit(Path.Combine(directory,"turnover-permits")):null;
                 var limits = new ExtendedLimits { Basic = new BasicLimits { Flags=0x2308, ActiveProcessLimit=modeProcesses }, ProcessMemory=new UIntPtr(CommitBytes), JobMemory=new UIntPtr(mode == "import" ? CommitBytes : 2 * CommitBytes) };
                 diagnostic.Stage=NativeStage.SetLimits;
                 if (!SetInformationJobObject(job,9,ref limits,(uint)Marshal.SizeOf<ExtendedLimits>())) throw new Win32Exception(Marshal.GetLastWin32Error());
@@ -595,6 +666,7 @@ namespace AIbrowse.Performance
                     if(budget.ElapsedMilliseconds>=workMs) {result.Failure="deadline";break;}
                     ulong tree=SampleJob(job, sampled, retired, result,diagnostic,budget,workMs,treeLimit,ref nextResourceMs);
                     result.TreeRssPeakBytes=Math.Max(result.TreeRssPeakBytes,tree);
+                    turnover?.Observe(job,sampled,result,diagnostic,budget,workMs);
                     diagnostic.Stage=NativeStage.Sleep;Thread.Sleep(LifetimePollMs);
                 }
             } catch(Exception error) {RecordNativeFailure(result,diagnostic,error);}

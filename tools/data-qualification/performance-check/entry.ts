@@ -3,12 +3,20 @@ import type { WebContents } from 'electron';
 import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
-import { existsSync, lstatSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { BaselineFixtureReceipt } from './baseline-fixture';
 import { ConfigStore } from '../../../src/main/ai/config-store';
 import { SecureCredentialStoreImpl } from '../../../src/main/ai/credential-store';
 import { SafeStorageCipher } from '../../../src/main/ai/safe-storage-cipher';
+import {
+  matchesRendererCreation,
+  mayCreateAfterRetirement,
+  parseTurnoverIdentity,
+  parseTurnoverRetirement,
+  type TurnoverIdentity,
+  type TurnoverRetirement,
+} from './turnover-permit';
 
 interface Control {
   version: 1;
@@ -90,7 +98,9 @@ const snapshotLatencyDiagnostic = control.snapshotLatencyDiagnostic === true;
 const turnoverSnapshotDiagnostic = control.turnoverSnapshotDiagnostic === true;
 const turnoverCauseDiagnostic = control.turnoverCauseDiagnostic === true;
 const turnoverLoadDiagnostic = control.turnoverLoadDiagnostic === true;
-const traceActionCauses = turnoverCauseDiagnostic || turnoverLoadDiagnostic;
+const requireNativeRetirement = control.mode === 'turnover';
+const traceTurnoverNavigation = turnoverLoadDiagnostic || requireNativeRetirement;
+const traceActionCauses = turnoverCauseDiagnostic || traceTurnoverNavigation;
 const traceTurnover = turnoverSnapshotDiagnostic || traceActionCauses;
 const exerciseTurnover = control.mode === 'turnover' || traceTurnover;
 const turnoverBudget = turnoverLoadDiagnostic ? 6 : 20;
@@ -143,6 +153,7 @@ type TurnoverAction =
   | 'final-tabs'
   | 'activate'
   | 'snapshot'
+  | 'bind-native-renderer'
   | 'close'
   | 'closed-tab-list'
   | 'renderer-retirement'
@@ -286,6 +297,8 @@ const turnoverEvents: Array<{
   newUrlHash: string;
   applicationRetirementClock?: ClockBoundary;
   createClock?: ClockBoundary;
+  nativeRetirement?: TurnoverRetirement;
+  readyMs?: number;
 }> = [];
 type NavigationStage =
   | 'http-request'
@@ -312,9 +325,9 @@ function recordNavigationStage(
   contents?: WebContents,
   errorCode?: number,
 ): void {
-  if (!turnoverLoadDiagnostic || contents?.isDestroyed()) return;
+  if (!traceTurnoverNavigation || contents?.isDestroyed()) return;
   const fixturePath = base && url.startsWith(base + '/') ? url.slice(base.length) : url;
-  const match = /^\/page\/([0-9])\?g=([01])$/u.exec(fixturePath);
+  const match = /^\/page\/([0-9])\?g=([012])$/u.exec(fixturePath);
   if (!match) return;
   need(navigationTrace.length < 256, '导航诊断事件超出256项预算');
   navigationTrace.push({
@@ -334,6 +347,8 @@ let pendingTurnover:
       oldRendererPid: number;
       closeStartedMs: number;
       applicationRetirementClock?: ClockBoundary;
+      nativeIdentity?: TurnoverIdentity;
+      nativeRetirement?: TurnoverRetirement;
       createClock?: ClockBoundary;
     }
   | undefined;
@@ -400,7 +415,7 @@ const server = createServer(async (request, response) => {
   }
   const index = Number(match[1]);
   const generation = Number(match[2] ?? 0);
-  if (turnoverLoadDiagnostic) {
+  if (traceTurnoverNavigation) {
     const path = `/page/${index}?g=${generation}`;
     recordNavigationStage('http-request', path);
     response.once('finish', () => recordNavigationStage('http-finish', path));
@@ -442,7 +457,7 @@ function fail(error: unknown): void {
               completedInteractions: interactionEvents.length,
               turnoverEvents,
               pendingTurnover,
-              ...(turnoverLoadDiagnostic ? { navigationTrace } : {}),
+              ...(traceTurnoverNavigation ? { navigationTrace } : {}),
               maxMainHeartbeatGap,
               lastMainHeartbeat,
               failedAt: performance.now(),
@@ -684,11 +699,78 @@ async function measureActivationPhases(
     ...(snapshotPhasesDiagnostic ? { phase, collectOnlyMs } : {}),
   };
 }
+function readTurnoverMarker(path: string): string | undefined {
+  let metadata;
+  try {
+    metadata = lstatSync(path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  need(metadata.isFile() && metadata.nlink === 1 && metadata.size <= 64, '周转回执文件无效');
+  return readFileSync(path, 'utf8');
+}
+
+function rendererCreationMs(pid: number): number {
+  const metrics = app.getAppMetrics().filter((member) => member.pid === pid);
+  const creationTime = metrics[0]?.creationTime;
+  need(
+    metrics.length === 1 && typeof creationTime === 'number' && creationTime > 0,
+    '旧renderer指标身份无效',
+  );
+  return creationTime;
+}
+
+async function bindNativeRenderer(
+  sequence: number,
+  binding: RendererBinding,
+  tabId: string,
+  expected: TabExpectation,
+): Promise<TurnoverIdentity> {
+  const deadline = performance.now() + 5_000;
+  if (activeAction) activeAction.deadline = deadline;
+  const creationTime = rendererCreationMs(binding.rendererPid);
+  const prefix = join(scope, 'turnover-permits', String(sequence));
+  const request = prefix + '.request';
+  need(
+    !existsSync(request) && !existsSync(prefix + '.bound') && !existsSync(prefix + '.retired'),
+    '旧周转回执仍存在',
+  );
+  writeFileSync(request + '.tmp', String(binding.rendererPid), { flag: 'wx' });
+  renameSync(request + '.tmp', request);
+  while (performance.now() < deadline) {
+    check();
+    const value = readTurnoverMarker(prefix + '.bound');
+    if (value !== undefined) {
+      const identity = parseTurnoverIdentity(value, binding.rendererPid);
+      need(
+        matchesRendererCreation(identity.createdFileTime, creationTime) &&
+          rendererCreationMs(binding.rendererPid) === creationTime &&
+          JSON.stringify(bindExclusiveRenderer(tabId, expected)) === JSON.stringify(binding),
+        '关闭前原应用和原生进程身份不一致',
+      );
+      check();
+      need(performance.now() < deadline, '周转原生身份回执超过期限');
+      return identity;
+    }
+    await sleep(50);
+  }
+  throw new Error('周转原生身份绑定超过期限');
+}
+
 async function waitForRendererRetirement(
   binding: RendererBinding,
-): Promise<ClockBoundary | undefined> {
+  sequence: number,
+  identity?: TurnoverIdentity,
+): Promise<{
+  applicationRetirementClock?: ClockBoundary;
+  nativeRetirement?: TurnoverRetirement;
+  deadline: number;
+}> {
   const deadline = performance.now() + 20_000;
   if (activeAction) activeAction.deadline = deadline;
+  let applicationRetirementClock: ClockBoundary | undefined;
+  let nativeRetirement: TurnoverRetirement | undefined;
   while (performance.now() < deadline) {
     check();
     const all = electronWebContents
@@ -699,8 +781,28 @@ async function waitForRendererRetirement(
     const pidStillMeasured = app
       .getAppMetrics()
       .some((member) => member.pid === binding.rendererPid);
-    if (!oldContentsAlive && !pidStillOwned && !pidStillMeasured)
-      return traceActionCauses ? clockBoundary() : undefined;
+    const applicationRetired = !oldContentsAlive && !pidStillOwned && !pidStillMeasured;
+    if (applicationRetired && traceActionCauses && !applicationRetirementClock) {
+      applicationRetirementClock = clockBoundary();
+      if (pendingTurnover) pendingTurnover.applicationRetirementClock = applicationRetirementClock;
+    }
+    if (identity && !nativeRetirement) {
+      const value = readTurnoverMarker(join(scope, 'turnover-permits', sequence + '.retired'));
+      if (value !== undefined) {
+        nativeRetirement = parseTurnoverRetirement(value, identity);
+        if (pendingTurnover) pendingTurnover.nativeRetirement = nativeRetirement;
+      }
+    }
+    check();
+    if (
+      mayCreateAfterRetirement(
+        applicationRetired,
+        !identity || nativeRetirement !== undefined,
+        performance.now(),
+        deadline,
+      )
+    )
+      return { applicationRetirementClock, nativeRetirement, deadline };
     await sleep(50);
   }
   throw new Error('旧renderer未在有界窗口退休');
@@ -977,7 +1079,10 @@ async function runSteady(): Promise<void> {
     snapshotLatencyDiagnostic
       ? tabIds.map((tabId) => bindExclusiveRenderer(tabId, tabExpectations.get(tabId)!))
       : [];
+  const workloadStartBefore = requireNativeRetirement ? process.hrtime.bigint() : undefined;
   const workloadStart = performance.now();
+  const workloadStartClock =
+    workloadStartBefore === undefined ? undefined : clockBoundary(workloadStartBefore);
   let nextResource = workloadStart;
   let nextInteraction =
     workloadStart +
@@ -1127,6 +1232,11 @@ async function runSteady(): Promise<void> {
       const oldExpected = tabExpectations.get(oldId);
       need(oldExpected !== undefined, '旧Tab期待缺失');
       const oldBinding = bindExclusiveRenderer(oldId, oldExpected);
+      const nativeIdentity = requireNativeRetirement
+        ? await traceAction('bind-native-renderer', oldExpected, () =>
+            bindNativeRenderer(sequence, oldBinding, oldId, oldExpected),
+          )
+        : undefined;
       const closeStartedMs = performance.now() - workloadStart;
       if (traceActionCauses)
         pendingTurnover = {
@@ -1134,6 +1244,7 @@ async function runSteady(): Promise<void> {
           generation: turnoverGeneration,
           oldRendererPid: oldBinding.rendererPid,
           closeStartedMs,
+          nativeIdentity,
         };
       need(
         (await traceAction('close', oldExpected, () =>
@@ -1147,9 +1258,13 @@ async function runSteady(): Promise<void> {
           '周转关闭精确Tab',
         ),
       );
-      const applicationRetirementClock = await traceAction('renderer-retirement', oldExpected, () =>
-        waitForRendererRetirement(oldBinding),
+      const { applicationRetirementClock, nativeRetirement, deadline } = await traceAction(
+        'renderer-retirement',
+        oldExpected,
+        () => waitForRendererRetirement(oldBinding, sequence, nativeIdentity),
       );
+      check();
+      need(performance.now() < deadline, '周转创建时原退休期限已过');
       const createBefore = traceActionCauses ? process.hrtime.bigint() : undefined;
       const createStartedMs = performance.now() - workloadStart;
       const createClock = createBefore === undefined ? undefined : clockBoundary(createBefore);
@@ -1181,7 +1296,8 @@ async function runSteady(): Promise<void> {
           5_000,
         ),
       );
-      const createdMs = performance.now() - workloadStart - createStartedMs;
+      const readyMs = performance.now() - workloadStart;
+      const createdMs = readyMs - createStartedMs;
       need(createdMs <= 5_000, '周转重建Tab超过绝对上限');
       createLatencies.push(createdMs);
       await measureSnapshot(newId, expected);
@@ -1204,6 +1320,8 @@ async function runSteady(): Promise<void> {
         newUrlHash: newBinding.urlHash,
         applicationRetirementClock,
         createClock,
+        nativeRetirement,
+        readyMs,
       });
       pendingTurnover = undefined;
       nextTurnover += turnoverSnapshotDiagnostic && turnoverEvents.length < 16 ? 4_000 : 45_000;
@@ -1237,7 +1355,7 @@ async function runSteady(): Promise<void> {
   if (recordSnapshotLatency) {
     const expectedActions = turnoverLoadDiagnostic
       ? 4
-      : turnoverCauseDiagnostic
+      : turnoverCauseDiagnostic || requireNativeRetirement
         ? 17
         : turnoverSnapshotDiagnostic
           ? 16
@@ -1276,10 +1394,11 @@ async function runSteady(): Promise<void> {
           maxMainHeartbeatGap,
         }
       : {}),
-    ...(turnoverLoadDiagnostic ? { navigationTrace } : {}),
+    ...(traceTurnoverNavigation ? { navigationTrace } : {}),
     startupMs,
     durationMs: workloadEnd - workloadStart,
     workloadStartProcessMs: workloadStart,
+    workloadStartClock,
     workloadEndProcessMs: workloadEnd,
     metricsObservation100Ms,
     tabIds,
@@ -1341,11 +1460,11 @@ if (recordSnapshotLatency) {
 
 app.on('web-contents-created', (_event, contents) => {
   contents.once('render-process-gone', () => {
-    if (turnoverLoadDiagnostic && !contents.isDestroyed())
+    if (traceTurnoverNavigation && !contents.isDestroyed())
       recordNavigationStage('renderer-gone', contents.getURL(), contents);
     fail(new Error('受控WebContents异常退出'));
   });
-  if (turnoverLoadDiagnostic) {
+  if (traceTurnoverNavigation) {
     contents.on('did-start-navigation', (event) => {
       if (event.isMainFrame && !event.isSameDocument)
         recordNavigationStage('main-start', event.url, contents);

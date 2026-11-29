@@ -14,6 +14,12 @@ import {
   validateTimeline,
   validateTurnoverLifetimes,
 } from './metric-oracle';
+import {
+  alignTurnoverClock,
+  parseTurnoverIdentity,
+  parseTurnoverRetirement,
+  signalPrecedesCreate,
+} from './turnover-permit';
 
 type JsonObject = Record<string, unknown>;
 const scope = resolve(process.argv[2] ?? '');
@@ -36,6 +42,11 @@ function finite(value: unknown, label: string, minimum = 0): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < minimum)
     throw new Error(`${label}无效`);
   return value;
+}
+function clockInteger(value: unknown, label: string): bigint {
+  if (typeof value !== 'string' || value.trim() !== value || !/^[1-9][0-9]{0,18}$/u.test(value))
+    throw new Error(`${label}无效`);
+  return BigInt(value);
 }
 function array(value: unknown, label: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${label}无效`);
@@ -697,8 +708,31 @@ try {
     const workloadEndProcessMs = finite(runtime.workloadEndProcessMs, '工作窗口进程终点');
     if (Math.abs(workloadEndProcessMs - workloadStartProcessMs - actualDuration) > 1)
       throw new Error('工作窗口进程时钟错绑');
-    const jobWorkloadStart =
+    const turnover = control.mode === 'turnover';
+    const frequency = turnover ? clockInteger(job.QpcFrequency, '原生QPC频率') : null;
+    const workloadBounds =
+      frequency === null
+        ? null
+        : (() => {
+            const appClock = object(runtime.workloadStartClock, '应用起点夹验');
+            return alignTurnoverClock(
+              frequency,
+              {
+                before: clockInteger(job.ClockOriginBeforeQpc, '原生起点前时钟'),
+                after: clockInteger(job.ClockOriginAfterQpc, '原生起点后时钟'),
+              },
+              {
+                before: clockInteger(appClock.beforeNs, '应用起点前时钟'),
+                after: clockInteger(appClock.afterNs, '应用起点后时钟'),
+              },
+            );
+          })();
+    const legacyWorkloadStart =
       finite(job.RootStartedElapsedMs, 'Job根进程起点') + workloadStartProcessMs;
+    const jobWorkloadStart =
+      workloadBounds === null
+        ? legacyWorkloadStart
+        : (workloadBounds.earliest + workloadBounds.latest) / 2;
     const jobWorkloadEnd = jobWorkloadStart + actualDuration;
     const jobDuration = finite(job.DurationMs, 'Job时长');
     if (jobDuration < jobWorkloadEnd || jobDuration > jobWorkloadEnd + 30_000)
@@ -818,7 +852,6 @@ try {
     );
     const long = control.mode === 'long';
     const fixedLong = control.mode === 'fixed-long';
-    const turnover = control.mode === 'turnover';
     const reference = long || fixedLong || turnover ? referenceThresholds(control) : null;
     if (reference !== null) {
       const { thresholds } = reference;
@@ -943,6 +976,9 @@ try {
           lifetime.RetiredObservedMs === null
             ? null
             : finite(lifetime.RetiredObservedMs, 'lifetime退休观察'),
+        firstSignaledAfterQpc: lifetime.FirstSignaledAfterQpc,
+        retiredObservedQpc: lifetime.RetiredObservedQpc,
+        exitFileTime: lifetime.ExitFileTime,
       };
     });
     const lifetimeByIdentity = new Map<string, (typeof lifetimes)[number]>();
@@ -1055,6 +1091,12 @@ try {
             closeStartedMs: finite(event.closeStartedMs, '周转关闭时钟'),
             createStartedMs: finite(event.createStartedMs, '周转创建时钟'),
             createCompletedMs: finite(event.createCompletedMs, '周转完成时钟'),
+            readyMs: finite(event.readyMs, '周转就绪时钟'),
+            createBeforeNs: clockInteger(
+              object(event.createClock, '应用创建夹验').beforeNs,
+              '创建前时钟',
+            ),
+            nativeRetirement: object(event.nativeRetirement, '应用接收的原生退休回执'),
             oldTabIdHash: String(event.oldTabIdHash),
             newTabIdHash: String(event.newTabIdHash),
             oldUrlHash: String(event.oldUrlHash),
@@ -1111,6 +1153,49 @@ try {
           lifetimes,
         )
       : null;
+    if (resolvedTurnover && frequency !== null && workloadBounds !== null) {
+      const createSamples = array(runtime.createLatencies, '周转新建时延样本');
+      if (createSamples.length !== 9 + parsedTurnoverEvents.length)
+        throw new Error('周转新建时延缺少建场或周转样本');
+      for (const [index, event] of parsedTurnoverEvents.entries()) {
+        const key = resolvedTurnover[index]!.oldIdentity;
+        const lifetime = lifetimeByIdentity.get(key);
+        const prefix = join(scope, 'turnover-permits', String(index));
+        const identity = parseTurnoverIdentity(
+          readFileSync(prefix + '.bound', 'utf8'),
+          event.oldRendererPid,
+        );
+        const retired = parseTurnoverRetirement(
+          readFileSync(prefix + '.retired', 'utf8'),
+          identity,
+        );
+        const observed = event.nativeRetirement;
+        if (
+          `${identity.pid}:${identity.createdFileTime}` !== key ||
+          observed.pid !== retired.pid ||
+          observed.createdFileTime !== retired.createdFileTime ||
+          observed.observedMs !== retired.observedMs ||
+          observed.signaledQpc !== retired.signaledQpc ||
+          !lifetime ||
+          lifetime.retiredObservedMs !== retired.observedMs ||
+          retired.observedMs > workloadBounds.earliest + event.createStartedMs ||
+          lifetime.firstSignaledAfterQpc !== retired.signaledQpc ||
+          clockInteger(lifetime.exitFileTime, '原生实体退出墙钟') <
+            clockInteger(identity.createdFileTime, '原生实体创建墙钟') ||
+          !signalPrecedesCreate(BigInt(retired.signaledQpc), frequency, event.createBeforeNs) ||
+          !signalPrecedesCreate(
+            clockInteger(lifetime.retiredObservedQpc, '原生退休账本时钟'),
+            frequency,
+            event.createBeforeNs,
+          ) ||
+          event.readyMs < event.createStartedMs ||
+          event.readyMs > event.createCompletedMs ||
+          createSamples[9 + index] !== event.readyMs - event.createStartedMs ||
+          event.readyMs - event.createStartedMs > 5_000
+        )
+          throw new Error('周转实时回执、原生退休、创建夹验或就绪时间不一致');
+      }
+    }
     const writers = read('profile/lifecycle-guardian/writers.json', 512 * 1024);
     if (writers.version !== 1 || writers.main !== null || writers.utility !== null)
       throw new Error('writer账本未退休');
@@ -1159,6 +1244,11 @@ try {
       },
       growth: fixedGrowth ?? legacyGrowth,
       turnover: resolvedTurnover,
+      turnoverWorkloadClockMs: workloadBounds,
+      turnoverLegacyClockOffsetMs: turnover ? jobWorkloadStart - legacyWorkloadStart : null,
+      turnoverCloseToReadyMs: turnover
+        ? summarize(parsedTurnoverEvents.map((event) => event.readyMs - event.closeStartedMs))
+        : null,
       buildBinding: buildBinding(),
       ...(reference?.frozenScopeId !== undefined ? { reference } : {}),
       omitted: {

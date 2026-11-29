@@ -271,7 +271,9 @@ try {
       }
     } else {
       $runId = [Guid]::NewGuid().ToString('N')
-      $result = [AIbrowse.Performance.PerformanceJob]::Execute('performance', $build.electron.path, (Join-Path $scope 'app'), $ScopeId, $scope, $runId, $workMs, [bool]($TurnoverCauseDiagnostic -or $TurnoverLoadDiagnostic))
+      $gateTurnover = $Mode -eq 'turnover'
+      if ($gateTurnover) { NeedNew (Join-Path $scope 'turnover-permits') }
+      $result = [AIbrowse.Performance.PerformanceJob]::Execute('performance', $build.electron.path, (Join-Path $scope 'app'), $ScopeId, $scope, $runId, $workMs, [bool]($gateTurnover -or $TurnoverCauseDiagnostic -or $TurnoverLoadDiagnostic), $gateTurnover)
       [IO.File]::WriteAllText($jobPath, ($result | ConvertTo-Json -Depth 20), [Text.UTF8Encoding]::new($false))
     }
     foreach ($binding in $bindings) { VerifyBinding $binding[0] $binding[1] $binding[2] }
