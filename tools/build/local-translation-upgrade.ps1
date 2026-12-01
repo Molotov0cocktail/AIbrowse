@@ -1,5 +1,9 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Scope, [switch]$UseInstaller)
+param(
+  [Parameter(Mandatory)][string]$Scope,
+  [switch]$UseInstaller,
+  [ValidatePattern('^[a-f0-9]{64}$')][string]$CandidateManifestSha256
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -22,11 +26,57 @@ $files = @(
   @{ source = Join-Path $repo 'release\AIbrowse-0.1.20-win-x64-internal.msi'; name = 'candidate.msi'; bytes = 121114624
      sha256 = '6a8b8b2a18ddda928e28f624b00b39bfbcc4d70a4ac11ea19d1e3a4b7f6bf62f' }
 )
-if ($UseInstaller) {
+$referenceCode = '{490111BC-A6DB-411D-BC86-E6CA144ADBBB}'
+$candidateCode = '{D1215A45-3F0B-4081-9367-E896FC1A560F}'
+$candidateVersion = '0.1.20'
+if ($CandidateManifestSha256) {
+  if (!$UseInstaller) { throw '新候选清单只适用于 EXE 升级' }
+  $referenceCode = $candidateCode
+  $candidateVersion = '0.1.21'
+  $release = Join-Path $repo 'release'
+  $provenance = Join-Path $release 'build-provenance.json'
+  if ((Get-FileHash -LiteralPath $provenance).Hash.ToLowerInvariant() -cne $CandidateManifestSha256) {
+    throw '候选清单摘要不符'
+  }
+  $manifest = Get-Content -LiteralPath $provenance -Raw | ConvertFrom-Json
+  $stem = "AIbrowse-$candidateVersion-win-x64-internal"
+  if ($manifest.candidateEligible -ne $true -or $manifest.source.version -cne $candidateVersion -or
+      $manifest.installer.path -cne "$stem.exe" -or $manifest.msi.path -cne "$stem.msi" -or
+      $manifest.installer.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw '候选清单身份无效' }
+  $msi = Join-Path $release $manifest.msi.path
+  if ((Get-FileHash -LiteralPath $msi).Hash.ToLowerInvariant() -cne $manifest.msi.sha256) {
+    throw '候选 MSI 摘要不符'
+  }
+  $windowsInstaller = New-Object -ComObject WindowsInstaller.Installer
+  $db = $windowsInstaller.OpenDatabase($msi, 0)
+  $view = $db.OpenView('SELECT `Property`, `Value` FROM `Property`')
+  $properties = @{}
+  try {
+    [void]$view.Execute()
+    while ($null -ne ($row = $view.Fetch())) {
+      try { $properties[$row.StringData(1)] = $row.StringData(2) }
+      finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($row) }
+    }
+  } finally {
+    [void]$view.Close()
+    foreach ($object in $view,$db,$windowsInstaller) { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object) }
+  }
+  $candidateCode = $properties.ProductCode
+  if ($properties.ProductVersion -cne $candidateVersion -or
+      $properties.UpgradeCode -cne '{69F81EEA-69A7-4E92-A794-B882158DE0D9}' -or
+      $candidateCode -notmatch '^\{[a-f0-9-]{36}\}$' -or $candidateCode -eq $referenceCode) {
+    throw '候选 MSI 产品身份无效'
+  }
+  $files = @(@{ source = Join-Path $release $manifest.installer.path; name = 'candidate.exe'
+    bytes = $manifest.installer.bytes; sha256 = $manifest.installer.sha256 })
+} elseif ($UseInstaller) {
   $files = @(@{ source = Join-Path $repo 'release\AIbrowse-0.1.20-win-x64-internal.exe'; name = 'candidate.exe'; bytes = 121105476
     sha256 = 'a055a909fe6d9909fbfbe6a93f335374dffa3b7946732949fc1a8cdb499fd7f7' })
 }
-$plan = [ordered]@{ id = $scopeName.Substring('product-msi-'.Length); files = $files; installer = [bool]$UseInstaller }
+$plan = [ordered]@{
+  id = $scopeName.Substring('product-msi-'.Length); files = $files; installer = [bool]$UseInstaller
+  referenceCode = $referenceCode; candidateCode = $candidateCode; candidateVersion = $candidateVersion
+}
 $helper = {
   param([string]$Plan)
   $ErrorActionPreference = 'Stop'
@@ -93,8 +143,8 @@ $helper = {
       }
     }
     $uninstall = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\'
-    $reference = $uninstall + '{490111BC-A6DB-411D-BC86-E6CA144ADBBB}'
-    $candidate = $uninstall + '{D1215A45-3F0B-4081-9367-E896FC1A560F}'
+    $reference = $uninstall + $inputPlan.referenceCode
+    $candidate = $uninstall + $inputPlan.candidateCode
     $exe = Join-Path $programFiles 'AIbrowse\AIbrowse.exe'
     $installer = Join-Path ([Environment]::GetFolderPath('System')) 'msiexec.exe'
     function Install([string]$Role) {
@@ -132,7 +182,7 @@ $helper = {
     }
     if (!(Test-Path -LiteralPath $candidate) -or (Test-Path -LiteralPath $reference) -or
         !(Test-Path -LiteralPath $exe -PathType Leaf)) { throw '升级结果注册或入口不符' }
-    Record 'upgrade-result.json' ([ordered]@{ status = 'upgraded'; version = '0.1.20'; id = $inputPlan.id })
+    Record 'upgrade-result.json' ([ordered]@{ status = 'upgraded'; version = $inputPlan.candidateVersion; id = $inputPlan.id })
     exit 0
   } catch {
     Record 'upgrade-error.json' ([ordered]@{ status = 'failed'; message = $_.Exception.Message })
