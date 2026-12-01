@@ -9,9 +9,19 @@ const paragraphs = [{ id: '1', text: 'Sample' }];
 
 function fixture() {
   const document = new AbortController();
+  let rendered = false;
   const execute = vi.fn(async (code: string) => {
     if (code.includes('"kind":"capture"')) return { paragraphs, remaining: false };
-    if (code.includes('"kind":"apply"')) return 1;
+    if (code.includes('"kind":"apply"')) {
+      rendered = true;
+      return 1;
+    }
+    if (code.includes('"kind":"restore-if-translated"')) {
+      const previous = rendered;
+      rendered = false;
+      return previous;
+    }
+    if (code.includes('"kind":"restore"')) rendered = false;
     if (code.includes('"kind":')) return 0;
     if (code.startsWith('(') && code.includes(' && (')) return true;
     return 'a'.repeat(32);
@@ -63,6 +73,41 @@ function fixture() {
 }
 
 describe('普通页翻译权限与文档生命周期', () => {
+  it('工具栏首次确认后双语翻译，再次点击只还原且不请求服务', async () => {
+    const f = fixture();
+    const toggle = () => f.page.run({ tabId, action: 'toggle' }, () => true);
+    expect(await toggle()).toEqual({ status: 'ok', count: 1, remaining: false });
+    expect(f.execute).toHaveBeenCalledWith(expect.stringContaining('"mode":"bilingual"'));
+    expect(await toggle()).toEqual({ status: 'ok', restored: true });
+    expect(f.confirm).toHaveBeenCalledOnce();
+    expect(f.translate).toHaveBeenCalledOnce();
+  });
+
+  it('首次翻译使用设置选择的仅译文模式', async () => {
+    const f = fixture();
+    expect(
+      await f.page.run({ tabId, action: 'toggle', mode: 'translated' }, () => true),
+    ).toMatchObject({ status: 'ok' });
+    expect(f.execute).toHaveBeenCalledWith(expect.stringContaining('"mode":"translated"'));
+  });
+
+  it('在服务返回前再次点击取消后丢弃迟到的译文', async () => {
+    const f = fixture();
+    let finish!: (value: { id: string; text: string }[]) => void;
+    f.translate.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const toggle = () => f.page.run({ tabId, action: 'toggle' }, () => true);
+    const first = toggle();
+    await vi.waitFor(() => expect(f.translate).toHaveBeenCalledOnce());
+    expect(await toggle()).toEqual({ status: 'cancelled' });
+    finish([{ id: '1', text: '样本' }]);
+    expect(await first).toEqual({ status: 'cancelled' });
+    expect(f.registerTranslationProjection).not.toHaveBeenCalled();
+  });
+
   it('明确拒绝确认时不解析凭据或调用适配器', async () => {
     const f = fixture();
     f.confirm.mockResolvedValue(false);

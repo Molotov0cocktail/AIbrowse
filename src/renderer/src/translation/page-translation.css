@@ -8,6 +8,10 @@
   color: var(--text);
 }
 
+.page-translation-bar[hidden] {
+  display: none;
+}
+
 .page-translation-bar button {
   padding: 4px 8px;
   border: 1px solid var(--border);

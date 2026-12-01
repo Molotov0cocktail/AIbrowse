@@ -77,7 +77,7 @@ globalThis.fetch = async (input, options) => {
   if (
     String(input) !== base + '/v1/chat/completions' ||
     options?.method !== 'POST' ||
-    report.requests >= 6
+    report.requests >= 7
   )
     return Promise.reject(new Error('拒绝计划外请求'));
   report.requests++;
@@ -147,6 +147,7 @@ async function run(win) {
     main.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...point });
   }
   const command = (label) => click('.page-translation-bar button', label);
+  const toggle = () => click('.translation-open[aria-label="翻译"]');
   const ready = (url) =>
     wait('普通标签页已加载', () =>
       webContents.getAllWebContents().find((wc) => wc.getURL() === url && !wc.isLoadingMainFrame()),
@@ -161,8 +162,8 @@ async function run(win) {
   main.focus();
   const tab = await js('window.aibrowse.tabs.create(' + JSON.stringify(base + '/article') + ')');
   const page = await ready(base + '/article');
-  await click('.translation-open');
   if (baseline) {
+    await click('.translation-open');
     await wait('旧入口打开翻译工具', () =>
       js('!!document.querySelector(".translation-workspace")'),
     );
@@ -176,14 +177,6 @@ async function run(win) {
     app.quit();
     return;
   }
-  check(
-    '普通入口保留活动网页',
-    await wait('网页翻译栏', () =>
-      js(
-        '!!document.querySelector(".page-translation-bar") && !document.querySelector(".translation-workspace")',
-      ),
-    ),
-  );
   if (!live)
     check(
       '合成服务使用正常凭据与设置流程',
@@ -199,10 +192,16 @@ async function run(win) {
   const source = () => js('window.aibrowse.page.snapshot(' + JSON.stringify(tab.id) + ')');
   const read = (code) => page.executeJavaScript(code);
   await read('window.originalLink = document.getElementById("story")');
-  await command('翻译网页');
+  await toggle();
   await wait('取消发送', () => status('已取消'));
+  check(
+    '普通入口保留活动网页',
+    await js(
+      '!!document.querySelector(".page-translation-bar:not([hidden])") && !document.querySelector(".translation-workspace")',
+    ),
+  );
   check('未确认零发送', report.requests === 0);
-  await command('翻译网页');
+  await toggle();
   await wait('整页翻译', () => status('已翻译 3'));
   const bilingual = await renderedText(page);
   check(
@@ -213,8 +212,38 @@ async function run(win) {
           /周二|星期二/.test(bilingual)
       : /The library opens on Tuesday.*图书馆周二开放/s.test(bilingual),
   );
-  await command('仅译文');
-  await wait('切换译文', () => status('正在显示译文'));
+  await toggle();
+  await wait('再次点击还原', () => status('已还原原文'));
+  check(
+    '再次点击还原且不请求服务',
+    report.requests === 1 && !(await renderedText(page)).includes('图书馆'),
+  );
+  if (live) {
+    check(
+      '源凭据及配置摘要未改变',
+      copiedNames.every(
+        (name, index) => digest(path.join(sourceProfile, name)) === inputHashes[index],
+      ),
+    );
+    report.completed = true;
+    app.quit();
+    return;
+  }
+  await command('翻译设置');
+  await wait('翻译设置的默认显示方式', () =>
+    js('document.getElementById("page-translation-display-mode")?.value === "bilingual"'),
+  );
+  await js(`(() => {
+    const select = document.getElementById('page-translation-display-mode');
+    select.value = 'translated';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await wait('设置已保存', () =>
+    js('localStorage.getItem("aibrowse-page-translation-mode") === "translated"'),
+  );
+  await click('.workspace-page-back');
+  await toggle();
+  await wait('仅译文设置生效', () => status('已翻译 3'));
   const only = await renderedText(page);
   check(
     '仅译文绘制',
@@ -229,20 +258,6 @@ async function run(win) {
       !snapshot.visibleText.includes('图书馆') &&
       snapshot.links.some((link) => link.text === 'Read the full story'),
   );
-  if (live) {
-    await command('还原原文');
-    await wait('还原原文', () => status('已还原原文'));
-    check('真实翻译可还原', !(await renderedText(page)).includes('图书馆'));
-    check(
-      '源凭据及配置摘要未改变',
-      copiedNames.every(
-        (name, index) => digest(path.join(sourceProfile, name)) === inputHashes[index],
-      ),
-    );
-    report.completed = true;
-    app.quit();
-    return;
-  }
   const loaded = new Promise((resolve) => main.once('did-finish-load', resolve));
   main.reload();
   await loaded;
@@ -251,8 +266,14 @@ async function run(win) {
       '!!window.aibrowse?.pageTranslation && !!document.querySelector(\'.translation-open[aria-label="翻译"]\')',
     ),
   );
-  await click('.translation-open[aria-label="翻译"]');
-  await wait('恢复翻译栏', () => js('!!document.querySelector(".page-translation-bar")'));
+  await click('.translation-options');
+  await wait('恢复翻译栏', () =>
+    js('!!document.querySelector(".page-translation-bar:not([hidden])")'),
+  );
+  check(
+    '界面重载保留显示设置',
+    await js('localStorage.getItem("aibrowse-page-translation-mode") === "translated"'),
+  );
   check(
     '界面重载后仍保留原文投影',
     (await source()).visibleText.includes('The library opens on Tuesday.'),
@@ -264,19 +285,17 @@ async function run(win) {
     await js('window.aibrowse.tabs.activate(' + JSON.stringify(tab.id) + ')'),
   );
   assert(other.id !== tab.id);
-  await command('双语');
-  await wait('切换双语', () => status('正在显示双语'));
   await read('scrollTo(0, 800)');
   report.scroll = await read(
     '({scrollY, innerHeight, scrollHeight: document.scrollingElement.scrollHeight})',
   );
   persist();
   await wait('延迟段落', () => read('!!document.querySelector("#tail p")'));
-  check('滚动不触发自动外发', report.requests === 1);
-  await command('翻译网页');
+  check('滚动不触发自动外发', report.requests === 2);
+  await command('翻译新增内容');
   await wait('翻译增量', () => status('已翻译 1'));
   check('懒加载段落原位翻译', (await renderedText(page)).includes('新段落已加载。'));
-  await command('还原原文');
+  await toggle();
   await wait('还原原文', () => status('已还原原文'));
   check(
     '还原节点及网页交互',
@@ -300,19 +319,19 @@ async function run(win) {
   await command('翻译选中文字');
   await wait('选区翻译', () => status('已翻译 1'));
   check('选区原位输出', (await renderedText(page)).includes('图书馆'));
-  await command('翻译网页');
+  await command('翻译新增内容');
   await wait('服务故障', () => status('翻译服务未完成'));
   check('服务失败保留前次结果', (await renderedText(page)).includes('图书馆'));
-  await command('还原原文');
+  await toggle();
   await wait('准备取消场景', () => status('已还原原文'));
-  await command('翻译网页');
-  await wait('取消前请求发出', () => report.requests === 5);
-  await command('取消');
+  await toggle();
+  await wait('取消前请求发出', () => report.requests === 6);
+  await toggle();
   await wait('取消反馈', () => status('已取消'));
   await new Promise((resolve) => setTimeout(resolve, 2100));
   check('取消后迟到结果不回填', !(await renderedText(page)).includes('图书馆'));
-  await command('翻译网页');
-  await wait('导航前请求发出', () => report.requests === 6);
+  await toggle();
+  await wait('导航前请求发出', () => report.requests === 7);
   await read('document.getElementById("story").click()');
   const story = await ready(base + '/story');
   await new Promise((resolve) => setTimeout(resolve, 2100));
@@ -324,7 +343,7 @@ async function run(win) {
   check(
     '保留历史工具入口',
     await js(
-      '[...document.querySelectorAll(".page-translation-bar button")].some(b => b.textContent === "翻译工具")',
+      '[...document.querySelectorAll(".page-translation-bar button")].some(b => b.textContent === "翻译设置")',
     ),
   );
   report.completed = true;

@@ -180,12 +180,24 @@ export class PageTranslation {
       return { status: 'cancelled' };
     }
     if (this.disposed || !isCurrent()) return { status: 'unavailable' };
-    const translating = action === 'page' || action === 'selection';
+    const translating = action === 'toggle' || action === 'page' || action === 'selection';
     if (translating) {
-      if (this.job) return { status: 'busy' };
+      if (this.job) {
+        if (action !== 'toggle' || this.job.tabId !== tabId) return { status: 'busy' };
+        this.cancel(tabId);
+        return (await this.restoreIfTranslated(tabId)) === true
+          ? { status: 'ok', restored: true }
+          : { status: 'cancelled' };
+      }
       const job = { tabId, controller: new AbortController() };
       this.job = job;
       try {
+        if (action === 'toggle') {
+          const restored = await this.restoreIfTranslated(tabId, job.controller.signal);
+          if (job.controller.signal.aborted || !isCurrent() || restored === null)
+            return { status: 'cancelled' };
+          if (restored) return { status: 'ok', restored: true };
+        }
         return await this.translate(input, job, isCurrent);
       } catch {
         return { status: job.controller.signal.aborted ? 'cancelled' : 'service' };
@@ -211,6 +223,23 @@ export class PageTranslation {
     } catch {
       return { status: 'unavailable' };
     }
+  }
+
+  private async restoreIfTranslated(tabId: string, signal?: AbortSignal): Promise<boolean | null> {
+    const session = this.sessions.get(tabId);
+    if (!session?.binding.isCurrent()) return false;
+    const { binding, nonce } = session;
+    if (!this.active(binding)) return null;
+    const result = await this.execute(
+      binding,
+      pageTranslationSource({
+        kind: 'restore-if-translated',
+        nonce,
+        url: binding.webContents.getURL(),
+      }),
+      signal,
+    );
+    return typeof result === 'boolean' ? result : null;
   }
 
   private active(binding: UserDocumentBinding): boolean {
@@ -318,6 +347,7 @@ export class PageTranslation {
           url,
           ticket,
           values,
+          mode: input.mode ?? 'bilingual',
         }),
         signal,
       );

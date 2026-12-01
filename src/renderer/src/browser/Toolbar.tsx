@@ -18,8 +18,8 @@ interface ToolbarProps {
   onOpenSettings: () => void;
   onOpenTools?: () => void;
   onOpenTranslation?: () => void;
-  pageTranslationActive?: boolean;
-  pageTranslationAvailable?: boolean;
+  onToggleTranslationOptions?: () => void;
+  translationOptionsOpen?: boolean;
   onOpenRegion?: () => void;
   onOpenComic?: () => void;
   onToggleBookmark: () => void;
@@ -46,8 +46,8 @@ export function Toolbar({
   onOpenSettings,
   onOpenTools,
   onOpenTranslation,
-  pageTranslationActive,
-  pageTranslationAvailable,
+  onToggleTranslationOptions,
+  translationOptionsOpen,
   onOpenRegion,
   onOpenComic,
   onToggleBookmark,
@@ -108,13 +108,24 @@ export function Toolbar({
           <button
             type="button"
             className="nav-button translation-open"
-            aria-label={pageTranslationAvailable ? '翻译' : '翻译工具'}
-            title={pageTranslationAvailable ? '翻译当前网页' : '翻译工具'}
-            aria-expanded={pageTranslationAvailable ? pageTranslationActive : undefined}
+            aria-label={onToggleTranslationOptions ? '翻译' : '翻译设置'}
+            title={onToggleTranslationOptions ? '翻译网页 / 还原原文' : '翻译设置'}
             onClick={onOpenTranslation}
           >
             <Icon name="globe" />
             <span className="toolbar-label">翻译</span>
+          </button>
+        )}
+        {onToggleTranslationOptions && (
+          <button
+            type="button"
+            className="nav-button translation-options"
+            aria-label="网页翻译选项"
+            title="网页翻译选项"
+            aria-expanded={translationOptionsOpen}
+            onClick={onToggleTranslationOptions}
+          >
+            <span aria-hidden="true">⌄</span>
           </button>
         )}
         {onOpenRegion && (

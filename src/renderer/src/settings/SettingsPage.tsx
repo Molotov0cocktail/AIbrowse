@@ -10,6 +10,7 @@ import { UserScriptsPanel } from './UserScriptsPanel';
 import { IdmPanel } from './IdmPanel';
 import { QualifiedScriptsPanel } from './QualifiedScriptsPanel';
 import { TranslationWorkspace } from '../translation/TranslationWorkspace';
+import { PageTranslationSettings } from '../translation/PageTranslationSettings';
 import type { PlaybackSubtitles } from '../translation/SubtitlePlayback';
 
 export type SettingsSection =
@@ -33,7 +34,7 @@ const SECTIONS: Array<{ id: SettingsSection; label: string }> = [
   { id: 'general', label: '常规' },
   { id: 'appearance', label: '外观' },
   { id: 'extensions', label: '下载与脚本' },
-  { id: 'translation', label: '翻译工具' },
+  { id: 'translation', label: '翻译设置' },
   { id: 'ai', label: 'AI 配置' },
   { id: 'data', label: '本地数据' },
   { id: 'advanced', label: '高级' },
@@ -80,11 +81,14 @@ export function SettingsPage({
         </nav>
         <div className="settings-content">
           {section === 'translation' && (
-            <TranslationWorkspace
-              onOpenAiSettings={() => onSectionChange('ai')}
-              playbackTab={playbackTab}
-              onSyncSubtitle={onSyncSubtitle}
-            />
+            <>
+              <PageTranslationSettings />
+              <TranslationWorkspace
+                onOpenAiSettings={() => onSectionChange('ai')}
+                playbackTab={playbackTab}
+                onSyncSubtitle={onSyncSubtitle}
+              />
+            </>
           )}
           {section === 'extensions' && (
             <>

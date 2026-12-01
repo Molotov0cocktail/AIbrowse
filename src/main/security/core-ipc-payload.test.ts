@@ -2,6 +2,23 @@ import { expect, it } from 'vitest';
 import { IPC } from '../../shared/types/ipc';
 import { validateCoreIpcPayload } from './core-ipc-payload';
 
+it('网页翻译切换只接受固定显示方式和当前页标识', () => {
+  const tabId = '00000000-0000-4000-8000-000000000001';
+  expect(validateCoreIpcPayload(IPC.PageTranslation, { tabId, action: 'toggle' })).toBe(true);
+  expect(
+    validateCoreIpcPayload(IPC.PageTranslation, { tabId, action: 'toggle', mode: 'translated' }),
+  ).toBe(true);
+  expect(
+    validateCoreIpcPayload(IPC.PageTranslation, { tabId, action: 'toggle', mode: 'invalid' }),
+  ).toBe(false);
+  expect(
+    validateCoreIpcPayload(IPC.PageTranslation, { tabId, action: 'restore', mode: 'translated' }),
+  ).toBe(false);
+  expect(
+    validateCoreIpcPayload(IPC.PageTranslation, { tabId, action: 'toggle', text: 'body' }),
+  ).toBe(false);
+});
+
 it('PDF 识别和保存绑定同一份已选文件，拒绝替换字节、扫描框与输出路径', () => {
   const id = '10000000-0000-4000-8000-000000000000';
   const documentId = '20000000-0000-4000-8000-000000000000';

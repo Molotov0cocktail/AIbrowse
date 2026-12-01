@@ -42,7 +42,7 @@ const server = http.createServer(async (request, response) => {
     }
     assert.equal(request.url, '/v1/chat/completions');
     assert.equal(request.method, 'POST');
-    assert(++requests <= 6);
+    assert(++requests <= 7);
     let body = '';
     for await (const chunk of request) {
       body += chunk;
@@ -51,12 +51,12 @@ const server = http.createServer(async (request, response) => {
     const input = JSON.parse(body).messages.find((item) => item.role === 'user').content;
     const paragraphs = JSON.parse(input.split('\n')[1]).paragraphs;
     calls.push(paragraphs.map((item) => item.text));
-    if (requests === 4) {
+    if (requests === 5) {
       response.writeHead(503);
       response.end();
       return;
     }
-    if (requests === 5 || requests === 6) await new Promise((resolve) => setTimeout(resolve, 1800));
+    if (requests === 6 || requests === 7) await new Promise((resolve) => setTimeout(resolve, 1800));
     const dictionary = {
       'Blue library': '蓝色图书馆',
       'The library opens on Tuesday.': '图书馆周二开放。',
@@ -106,7 +106,7 @@ try {
     !execution.forced &&
     report?.completed === true &&
     report.willQuit === true &&
-    requests === (baseline || live ? 0 : 6) &&
+    requests === (baseline || live ? 0 : 7) &&
     (!live || report.requests === 1);
   const summary = { root, execution, passed, report, requests, documents };
   fs.writeFileSync(path.join(root, 'summary.json'), JSON.stringify(summary, null, 2));

@@ -464,7 +464,9 @@ describe('侧栏独立容器反例', () => {
   });
   it('工具栏能够进入页内翻译及原有设置，旧侧栏订阅已退役', () => {
     const source = fs.readFileSync('src/renderer/src/App.tsx', 'utf8');
-    expect(source).toMatch(/onOpenTranslation=\{\(\) =>\s*pageTranslationAvailable/u);
+    expect(source).toMatch(
+      /onOpenTranslation=\{\(\) => \{[\s\S]*?pageTranslationBar\.current\?\.toggle\(\)/u,
+    );
     expect(source).toMatch(
       /<PageTranslationBar[\s\S]+?onTools=\{\(\) => \{[\s\S]*?openSettings\('translation'\);/u,
     );

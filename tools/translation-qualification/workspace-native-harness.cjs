@@ -309,12 +309,13 @@ async function run(win) {
   };
   const action = (label) => click(section + ' button', label);
   const openTranslationTools = async () => {
-    await click('.translation-open');
-    await wait('翻译入口', () =>
-      js('!!document.querySelector(".translation-workspace,.page-translation-bar")'),
-    );
-    if (await js('!!document.querySelector(".page-translation-bar")'))
-      await click('.page-translation-bar button', '翻译工具');
+    if (await js('!!document.querySelector(".translation-options")')) {
+      if (await js('!!document.querySelector(".page-translation-bar[hidden]")'))
+        await click('.translation-options');
+      await click('.page-translation-bar button', '翻译设置');
+    } else {
+      await click('.translation-open');
+    }
   };
   const chooseFile = async (filename) => {
     const selector = section + ' input[type=file]';

@@ -122,10 +122,15 @@ const schemas: Readonly<Record<string, readonly string[]>> = {
 export function validateCoreIpcPayload(channel: string, payload: unknown): boolean {
   if (channel === IPC.PageTranslation)
     return (
-      closed(payload, ['tabId', 'action']) &&
+      (closed(payload, ['tabId', 'action']) || closed(payload, ['tabId', 'action', 'mode'])) &&
       isWorkspaceId(payload.tabId) &&
       typeof payload.action === 'string' &&
-      ['page', 'selection', 'bilingual', 'translated', 'restore', 'cancel'].includes(payload.action)
+      ['toggle', 'page', 'selection', 'bilingual', 'translated', 'restore', 'cancel'].includes(
+        payload.action,
+      ) &&
+      (!Object.hasOwn(payload, 'mode') ||
+        (['toggle', 'page', 'selection'].includes(payload.action) &&
+          (payload.mode === 'bilingual' || payload.mode === 'translated')))
     );
   if (channel === IPC.TranslationWorkspaceRun) return isTranslationWorkspaceRequest(payload);
   if (channel === IPC.PdfWorkspaceRead) return isPdfWorkspaceRequest(payload);

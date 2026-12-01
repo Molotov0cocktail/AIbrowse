@@ -1,6 +1,9 @@
 /// <reference lib="dom" />
 import { DOCUMENT_GUARD_READ_SCRIPT } from './document-bootstrap';
-import type { PageTranslationAction } from '../../shared/types/page-translation';
+import type {
+  PageTranslationAction,
+  PageTranslationMode,
+} from '../../shared/types/page-translation';
 import type { SourceProjectionEntry } from './source-projection-reader';
 import type { TranslationParagraph } from './text-runtime';
 
@@ -32,8 +35,12 @@ function install(nonce: string, limits: typeof PAGE_TRANSLATION_LIMITS): boolean
   };
   type Rendition = Source & { text: string; wrapper?: HTMLSpanElement };
   let pending: { ticket: string; sources: Source[] } | null = null;
-  let applied: { ticket: string; previous: Map<Text, Rendition | undefined> } | null = null;
-  let mode: 'bilingual' | 'translated' = 'bilingual';
+  let applied: {
+    ticket: string;
+    previous: Map<Text, Rendition | undefined>;
+    previousMode: PageTranslationMode;
+  } | null = null;
+  let mode: PageTranslationMode = 'bilingual';
   const rows = new Map<Text, Rendition>();
   const generated: HTMLSpanElement[] = [];
   const owned = new WeakSet<Node>();
@@ -244,12 +251,19 @@ function install(nonce: string, limits: typeof PAGE_TRANSLATION_LIMITS): boolean
         restore();
         lastUrl = input.url;
       }
+      if (input.kind === 'restore-if-translated') {
+        if (!rows.size) return false;
+        restore();
+        return true;
+      }
       if (input.kind === 'capture') return capture(input);
       if (input.kind === 'apply') {
         if (pending?.ticket !== input.ticket || pending.sources.length !== input.values.length)
           return null;
         const { sources } = pending;
         pending = null;
+        const previousMode = mode;
+        if (!rows.size) mode = input.mode;
         const previous = new Map<Text, Rendition | undefined>();
         for (const [index, source] of sources.entries()) {
           if (eligible(source.node, source)) {
@@ -259,7 +273,7 @@ function install(nonce: string, limits: typeof PAGE_TRANSLATION_LIMITS): boolean
             rows.set(source.node, { ...source, text: input.values[index].text });
           }
         }
-        applied = { ticket: input.ticket, previous };
+        applied = { ticket: input.ticket, previous, previousMode };
         rerender();
         return previous.size;
       }
@@ -268,6 +282,7 @@ function install(nonce: string, limits: typeof PAGE_TRANSLATION_LIMITS): boolean
         if (applied?.ticket === input.ticket) {
           if (input.kind === 'undo') {
             clearLayout();
+            mode = applied.previousMode;
             for (const [node, previous] of applied.previous) {
               if (previous) rows.set(node, previous);
               else rows.delete(node);
@@ -297,7 +312,13 @@ type ScriptCommand = Base &
   (
     | { kind: 'capture'; ticket: string; selection: boolean }
     | { kind: 'discard' | 'undo'; ticket: string }
-    | { kind: 'apply'; ticket: string; values: readonly TranslationParagraph[] }
+    | {
+        kind: 'apply';
+        ticket: string;
+        values: readonly TranslationParagraph[];
+        mode: PageTranslationMode;
+      }
+    | { kind: 'restore-if-translated' }
     | { kind: Extract<PageTranslationAction, 'bilingual' | 'translated' | 'restore'> }
   );
 

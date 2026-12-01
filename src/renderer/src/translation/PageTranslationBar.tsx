@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import type {
   PageTranslationAction,
   PageTranslationReply,
 } from '../../../shared/types/page-translation';
+import { readPageTranslationMode } from './page-translation-preference';
 import './page-translation.css';
 
 const messages: Record<PageTranslationReply['status'], string> = {
@@ -15,12 +16,20 @@ const messages: Record<PageTranslationReply['status'], string> = {
   limit: '已达到本次范围上限，请缩小选区或分段阅读。',
 };
 
+export interface PageTranslationControls {
+  toggle(): void;
+}
+
 export function PageTranslationBar({
+  ref,
   tabId,
+  open,
   onTools,
   onClose,
 }: {
+  ref: Ref<PageTranslationControls>;
   tabId: string;
+  open: boolean;
   onTools(): void;
   onClose(): void;
 }) {
@@ -40,24 +49,23 @@ export function PageTranslationBar({
     const sequence = ++operation.current;
     setPending(action !== 'cancel' && action !== 'restore');
     running.current = action !== 'cancel' && action !== 'restore';
-    setStatus(action === 'page' || action === 'selection' ? '正在准备翻译…' : '');
+    const translating = action === 'toggle' || action === 'page' || action === 'selection';
+    setStatus(translating ? '正在准备翻译…' : '');
     try {
-      const result = await window.aibrowse.pageTranslation({ tabId, action });
+      const result = await window.aibrowse.pageTranslation({
+        tabId,
+        action,
+        ...(translating ? { mode: readPageTranslationMode() } : {}),
+      });
       if (sequence !== operation.current) return;
       setStatus(
         result.status === 'ok'
-          ? action === 'restore'
+          ? result.restored || action === 'restore'
             ? '已还原原文。'
-            : action === 'bilingual' || action === 'translated'
-              ? result.count
-                ? action === 'bilingual'
-                  ? '正在显示双语。'
-                  : '正在显示译文。'
-                : ''
-              : '已翻译 ' +
-                result.count +
-                ' 个片段。' +
-                (result.remaining ? '还有内容可分批翻译。' : '')
+            : '已翻译 ' +
+              result.count +
+              ' 个片段。' +
+              (result.remaining ? '还有内容可分批翻译。' : '')
           : messages[result.status],
       );
     } catch {
@@ -69,26 +77,18 @@ export function PageTranslationBar({
       }
     }
   }
+  useImperativeHandle(ref, () => ({ toggle: () => void command('toggle') }));
   function close() {
     if (pending) void command('cancel');
     onClose();
   }
   return (
-    <section className="page-translation-bar" aria-label="网页翻译">
+    <section className="page-translation-bar" aria-label="网页翻译" hidden={!open}>
       <button type="button" disabled={pending} onClick={() => void command('page')}>
-        翻译网页
+        翻译新增内容
       </button>
       <button type="button" disabled={pending} onClick={() => void command('selection')}>
         翻译选中文字
-      </button>
-      <button type="button" disabled={pending} onClick={() => void command('bilingual')}>
-        双语
-      </button>
-      <button type="button" disabled={pending} onClick={() => void command('translated')}>
-        仅译文
-      </button>
-      <button type="button" onClick={() => void command('restore')}>
-        还原原文
       </button>
       {pending && (
         <button type="button" onClick={() => void command('cancel')}>
@@ -97,7 +97,7 @@ export function PageTranslationBar({
       )}
       <span role="status">{status}</span>
       <button type="button" onClick={onTools}>
-        翻译工具
+        翻译设置
       </button>
       <button type="button" onClick={close} aria-label="关闭网页翻译栏">
         ×
