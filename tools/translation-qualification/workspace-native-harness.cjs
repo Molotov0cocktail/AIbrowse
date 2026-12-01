@@ -308,6 +308,14 @@ async function run(win) {
     wc.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...bounds });
   };
   const action = (label) => click(section + ' button', label);
+  const openTranslationTools = async () => {
+    await click('.translation-open');
+    await wait('翻译入口', () =>
+      js('!!document.querySelector(".translation-workspace,.page-translation-bar")'),
+    );
+    if (await js('!!document.querySelector(".page-translation-bar")'))
+      await click('.page-translation-bar button', '翻译工具');
+  };
   const chooseFile = async (filename) => {
     const selector = section + ' input[type=file]';
     await wait('文件输入框', () => js(`!!document.querySelector(${JSON.stringify(selector)})`));
@@ -344,8 +352,8 @@ async function run(win) {
         await p.set({providerId: 'openai-compatible', baseUrl: ${JSON.stringify(input.base + '/v1')}, model:'translation-fixture'});
     })()`),
   );
-  await click('button[aria-label="翻译工具"]');
-  check('toolbarEntry', (await wait('翻译界面', text)).includes('Chrome 或 Edge'));
+  await openTranslationTools();
+  check('toolbarEntry', (await wait('翻译界面', text)).includes('要翻译当前网页'));
   check(
     'legacyEntryAbsent',
     !(await js(`Object.hasOwn(window.aibrowse, 'translation')`)) &&
@@ -603,7 +611,7 @@ async function run(win) {
     media('return !audio.seeking && audio.paused && audio.currentTime === 1.25;'),
   );
   await media(`document.cookie = 'fixtureMediaCookie=local-only; SameSite=Lax';`);
-  await click('button[aria-label="翻译工具"]');
+  await openTranslationTools();
   await action('音频转写');
   await action('读取当前网页音轨');
   check(
@@ -962,7 +970,7 @@ async function run(win) {
     })()`),
       12_000,
     );
-    await click('button[aria-label="翻译工具"]');
+    await openTranslationTools();
     if (input.publicPlaybackOnly) {
       const providerBefore = report.network.provider;
       const media = (code) =>
@@ -1029,7 +1037,7 @@ async function run(win) {
     }
   }
   if (input.pdfFixtures && !input.publicComic) {
-    await click('button[aria-label="翻译工具"]');
+    await openTranslationTools();
     await action('PDF');
     await chooseFile('mixed.pdf');
     await click('.translation-pdf-pages summary', '第 1 页');

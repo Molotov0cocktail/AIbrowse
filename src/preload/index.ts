@@ -185,6 +185,7 @@ const bridge: AibrowseBridge = {
     cancel: (id) => invoke(IPC.TranslationWorkspaceCancel, { id }),
     save: (id) => invoke(IPC.TranslationWorkspaceSave, { id }),
   },
+  pageTranslation: (input) => invoke(IPC.PageTranslation, input),
   subtitleClock: {
     start: (input) => invoke(IPC.SubtitleClockStart, input),
     read: (id) => invoke(IPC.SubtitleClockRead, { id }),

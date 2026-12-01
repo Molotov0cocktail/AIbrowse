@@ -18,6 +18,9 @@ import { TrayPreferences } from './ui/tray-preferences';
 import { createUserScriptFeature } from './userscript-ui';
 import { createIdmFeature } from './idm-ui';
 import { TranslationWorkspaceService } from './translation/translation-workspace-service';
+import { PageTranslation } from './translation/page-translation';
+import { ProviderTranslationAdapter } from './translation/provider-adapter';
+import type { PageTranslationRequest } from '../shared/types/page-translation';
 import { transcribeWave } from './translation/audio-transcription';
 import { translateImageRegion } from './translation/vision-translation';
 import { SubtitlePlaybackClock } from './browser/subtitle-playback-clock';
@@ -553,6 +556,7 @@ let userScriptService: UserScriptService | null = null;
 let idmService: IdmDownloadService | null = null;
 let qualifiedScripts: QualifiedScriptFeature | null = null;
 let translationWorkspace: TranslationWorkspaceService | null = null;
+let pageTranslation: PageTranslation | null = null;
 let subtitlePlaybackClock: SubtitlePlaybackClock | null = null;
 let webAudioImport: WebAudioImport | null = null;
 let pdfReader: PdfReader | null = null;
@@ -945,6 +949,7 @@ function shutdownRuntime(): Promise<void> {
     const robots = watchPublicStackRobots;
     const startup = assemblingWatch;
     const maintenance = runtimeMaintenance;
+    const browserTranslation = pageTranslation;
     const producers: Array<ShutdownProducer | null> = [
       dataTransferRuntime?.service ?? null,
       recoveryTransferRuntime,
@@ -957,6 +962,10 @@ function shutdownRuntime(): Promise<void> {
       watchNotifications,
       watchWindowsNotifications,
       translationWorkspace,
+      {
+        beginShutdown: () => browserTranslation?.dispose(),
+        drainBeforeClose: () => Promise.resolve(),
+      },
       {
         beginShutdown: () => {
           void diagnosticService.invalidateAndDrain();
@@ -1925,6 +1934,13 @@ if (!gotLock) {
       IPC.TranslationWorkspaceCancel,
       (payload, _isCurrent, owner) =>
         translationWorkspace?.cancel((payload as { id: string }).id, owner) ?? false,
+    );
+    handle(
+      IPC.PageTranslation,
+      (payload, isCurrent) =>
+        pageTranslation?.run(payload as PageTranslationRequest, isCurrent) ?? {
+          status: 'unavailable',
+        },
     );
     handle(
       IPC.TranslationWorkspaceSave,
@@ -3805,6 +3821,7 @@ async function assembleBrowserWindow(): Promise<void> {
       subtitlePlaybackClock?.updateActiveTab(state.activeTabId);
       webAudioImport?.updateActiveTab(state.activeTabId);
       translationRegionCapture?.updateActiveTab(state.activeTabId);
+      pageTranslation?.activeTabChanged(state.activeTabId);
       if (!win.isDestroyed() && !win.webContents.isDestroyed()) {
         win.webContents.send(IPC.TabsUpdated, state);
       }
@@ -3837,6 +3854,48 @@ async function assembleBrowserWindow(): Promise<void> {
     return { config, credentialStore, isCurrent, isCredentialCurrent };
   };
   translationRegionCapture?.clear();
+  pageTranslation?.dispose();
+  pageTranslation = new PageTranslation({
+    browser: controller,
+    target: () => {
+      const snapshot = workspaceProvider();
+      if (!snapshot || !isProviderAuthorized(snapshot.config, snapshot.credentialStore))
+        return null;
+      const { config, credentialStore, isCurrent, isCredentialCurrent } = snapshot;
+      return {
+        target: config.baseUrl,
+        model: config.model,
+        isCurrent: () => isCurrent() && isCredentialCurrent(),
+        resolve: async () => {
+          const provider = await resolveProvider(config, credentialStore);
+          return provider ? new ProviderTranslationAdapter(provider, config.model) : null;
+        },
+      };
+    },
+    confirm: async (scope) => {
+      if (win.isDestroyed() || !mainRootIsOpen()) return false;
+      const result = await dialog.showMessageBox(win, {
+        type: 'question',
+        title: '确认发送网页文字',
+        message: scope.selection ? '翻译选中文字' : '翻译当前网页文字',
+        detail: [
+          '网页来自 ' + scope.origin,
+          '发送给 ' + scope.target + ' · ' + scope.model,
+          '本次发送 ' +
+            scope.count +
+            ' 个可见文本片段，共 ' +
+            scope.characters +
+            ' 个字符，译为简体中文。',
+          ...(scope.remaining ? ['本次范围有上限，其余内容可另行选择翻译。'] : []),
+        ].join('\n'),
+        buttons: ['取消', '发送并翻译'],
+        cancelId: 0,
+        defaultId: 0,
+        noLink: true,
+      });
+      return result.response === 1;
+    },
+  });
   translationRegionCapture = new TranslationRegionCapture(
     (tabId) => controller.getRegionCaptureTarget(tabId),
     (png) => nativeImage.createFromBuffer(png, { scaleFactor: 1 }),
@@ -4944,6 +5003,7 @@ function createMainWindow(): BrowserWindow {
     onDocumentRetiring: () => {
       if (mainWindow === win) {
         translationWorkspace?.interruptUiRequests();
+        pageTranslation?.interruptUiRequests();
         subtitlePlaybackClock?.stop();
         webAudioImport?.stop();
         pdfReader?.stop();

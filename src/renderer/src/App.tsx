@@ -30,6 +30,7 @@ import { StartPage } from './start/StartPage';
 import { isStartPageTab } from './start/start-page-state';
 import { SubtitlePlayback, type PlaybackSubtitles } from './translation/SubtitlePlayback';
 import { RegionPicker, type RegionPreview } from './translation/RegionPicker';
+import { PageTranslationBar } from './translation/PageTranslationBar';
 import { enqueueComicPage, saveComicRendition, type ComicQueue } from './translation/comic-queue';
 import { isQualifiedComicPage } from '../../shared/translation-comic-site';
 import './browser-library/bookmark-groups.css';
@@ -73,6 +74,7 @@ export default function App() {
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
   const [canvasError, setCanvasError] = useState<string | null>(null);
   const [subtitlePlayback, setSubtitlePlayback] = useState<PlaybackSubtitles | null>(null);
+  const [pageTranslationOpen, setPageTranslationOpen] = useState(false);
   const [regionPreview, setRegionPreview] = useState<
     (RegionPreview & { tabId: string; url: string }) | null
   >(null);
@@ -137,6 +139,8 @@ export default function App() {
       ? null
       : (tabsState.tabs.find((t) => t.id === tabsState.activeTabId) ?? null);
   const showStartPage = viewMode === 'browser' && isStartPageTab(activeTab, tabsState);
+  const pageTranslationAvailable =
+    viewMode === 'browser' && activeTab !== null && isSafeMarkdownUrl(activeTab.url);
   const regionMatches =
     viewMode === 'region' &&
     regionPreview !== null &&
@@ -525,7 +529,13 @@ export default function App() {
           onOpenBookmarks={() => openLibrary('bookmarks')}
           onOpenSettings={() => openSettings('general')}
           onOpenTools={() => openSettings('extensions')}
-          onOpenTranslation={() => openSettings('translation')}
+          onOpenTranslation={() =>
+            pageTranslationAvailable
+              ? setPageTranslationOpen((open) => !open)
+              : openSettings('translation')
+          }
+          pageTranslationActive={pageTranslationOpen}
+          pageTranslationAvailable={pageTranslationAvailable}
           onOpenRegion={
             viewMode === 'browser' && activeTab && isSafeMarkdownUrl(activeTab.url)
               ? () => void openRegion()
@@ -540,6 +550,17 @@ export default function App() {
           bookmarked={currentBookmark !== null}
           addressBarRef={addressBarRef}
         />
+        {pageTranslationAvailable && pageTranslationOpen && (
+          <PageTranslationBar
+            key={activeTab.id + ' ' + activeTab.url}
+            tabId={activeTab.id}
+            onClose={() => setPageTranslationOpen(false)}
+            onTools={() => {
+              setPageTranslationOpen(false);
+              openSettings('translation');
+            }}
+          />
+        )}
         {groupEditorTabId !== null &&
           tabsState?.groups !== undefined &&
           tabsState.userTabIds !== undefined && (

@@ -7,6 +7,7 @@ import {
   isWorkspaceTabRequest,
   isTranslationWorkspaceRequest,
   isWorkspaceJobReference,
+  isWorkspaceId,
 } from '../../shared/types/translation-workspace';
 import {
   isRegionCropRequest,
@@ -119,6 +120,13 @@ const schemas: Readonly<Record<string, readonly string[]>> = {
 
 /** Domain adapters retain their stricter value and budget validation. */
 export function validateCoreIpcPayload(channel: string, payload: unknown): boolean {
+  if (channel === IPC.PageTranslation)
+    return (
+      closed(payload, ['tabId', 'action']) &&
+      isWorkspaceId(payload.tabId) &&
+      typeof payload.action === 'string' &&
+      ['page', 'selection', 'bilingual', 'translated', 'restore', 'cancel'].includes(payload.action)
+    );
   if (channel === IPC.TranslationWorkspaceRun) return isTranslationWorkspaceRequest(payload);
   if (channel === IPC.PdfWorkspaceRead) return isPdfWorkspaceRequest(payload);
   if (channel === IPC.PdfWorkspaceRecognize) return isPdfWorkspaceRecognizeRequest(payload);

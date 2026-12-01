@@ -1,0 +1,30 @@
+.page-translation-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-top: 1px solid var(--border);
+  color: var(--text);
+}
+
+.page-translation-bar button {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: inherit;
+  background: transparent;
+}
+
+.page-translation-bar button:hover:enabled {
+  border-color: var(--border-strong);
+}
+
+.page-translation-bar button:disabled {
+  opacity: 0.5;
+}
+
+.page-translation-bar [role='status'] {
+  flex: 1 1 auto;
+  font-size: 0.85em;
+}

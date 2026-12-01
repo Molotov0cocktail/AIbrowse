@@ -342,7 +342,7 @@ export function TranslationWorkspace({
     >
       <header>
         <h2 id="translation-tools-title">翻译工具</h2>
-        <p>网页翻译请在 Chrome 或 Edge 使用已安装的原插件。</p>
+        <p>要翻译当前网页，请使用网页工具栏中的「翻译」。</p>
       </header>
       <div className="translation-workspace-tabs" role="group" aria-label="翻译任务">
         <button

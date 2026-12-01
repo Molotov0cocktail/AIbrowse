@@ -13,6 +13,7 @@ export const IPC = {
   TranslationWorkspaceRun: 'translation-workspace:run',
   TranslationWorkspaceCancel: 'translation-workspace:cancel',
   TranslationWorkspaceSave: 'translation-workspace:save',
+  PageTranslation: 'page-translation:command',
   SubtitleClockStart: 'subtitle-clock:start',
   SubtitleClockRead: 'subtitle-clock:read',
   SubtitleClockCancel: 'subtitle-clock:cancel',

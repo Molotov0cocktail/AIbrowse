@@ -116,6 +116,9 @@ export interface AibrowseBridge {
     cancel(id: string): Promise<boolean>;
     save(id: string): Promise<import('./translation-workspace').TranslationWorkspaceSaveReply>;
   };
+  pageTranslation(
+    input: import('./page-translation').PageTranslationRequest,
+  ): Promise<import('./page-translation').PageTranslationReply>;
   subtitleClock: {
     start(
       input: import('./translation-workspace').WorkspaceTabRequest,

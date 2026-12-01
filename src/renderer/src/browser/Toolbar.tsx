@@ -18,6 +18,8 @@ interface ToolbarProps {
   onOpenSettings: () => void;
   onOpenTools?: () => void;
   onOpenTranslation?: () => void;
+  pageTranslationActive?: boolean;
+  pageTranslationAvailable?: boolean;
   onOpenRegion?: () => void;
   onOpenComic?: () => void;
   onToggleBookmark: () => void;
@@ -44,6 +46,8 @@ export function Toolbar({
   onOpenSettings,
   onOpenTools,
   onOpenTranslation,
+  pageTranslationActive,
+  pageTranslationAvailable,
   onOpenRegion,
   onOpenComic,
   onToggleBookmark,
@@ -104,8 +108,9 @@ export function Toolbar({
           <button
             type="button"
             className="nav-button translation-open"
-            aria-label="翻译工具"
-            title="翻译工具"
+            aria-label={pageTranslationAvailable ? '翻译' : '翻译工具'}
+            title={pageTranslationAvailable ? '翻译当前网页' : '翻译工具'}
+            aria-expanded={pageTranslationAvailable ? pageTranslationActive : undefined}
             onClick={onOpenTranslation}
           >
             <Icon name="globe" />
