@@ -462,9 +462,12 @@ describe('侧栏独立容器反例', () => {
     ).toEqual({ ok: true, data: true });
     expect(command.mock.calls.filter(([method]) => method === 'openSidePanel')).toHaveLength(2);
   });
-  it('正常 App 从工具栏进入自有翻译设置，旧侧栏订阅已退役', () => {
+  it('工具栏能够进入页内翻译及原有设置，旧侧栏订阅已退役', () => {
     const source = fs.readFileSync('src/renderer/src/App.tsx', 'utf8');
-    expect(source).toMatch(/onOpenTranslation=\{\(\) => openSettings\('translation'\)\}/u);
+    expect(source).toMatch(/onOpenTranslation=\{\(\) =>\s*pageTranslationAvailable/u);
+    expect(source).toMatch(
+      /<PageTranslationBar[\s\S]+?onTools=\{\(\) => \{[\s\S]*?openSettings\('translation'\);/u,
+    );
     for (const member of ['TranslationPanel', 'onPanelChanged', 'getPanelState']) {
       expect(source).not.toContain(member);
     }

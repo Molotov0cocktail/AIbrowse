@@ -23,6 +23,20 @@
 - 新独立安全、隐私和并发审核限定 PASS。修复脚本无界等待、仅译文轻 DOM 的原文边界，以及主界面恢复后保留
   用户页翻译和原文投影。独立复验 8 文件 70 项，另有生命周期、DOM 投影和 IPC 正反例，见
   `log/translation-review/ui-retirement-after.json` 等。该审核覆盖代码和边界验证，发行包与安装升级仍待验。
+- 0.1.20 最终普通构建在 `page-translation-native-UjKezA` 通过 17 项桌面检查，新增主界面重载后原文投影；
+  `page-translation-native-ucY6nG` 保留提前点击旧按钮的失败原件。现有翻译工具在 `workspace-native-h4CDhg`
+  通过 33 项，包括文章、术语、字幕与播放、音频、圈选、图像转换、漫画像素及 PDF 双语保存。受影响的
+  10 文件 148 项回归通过，输出在 `log/translation-review/affected-regression.txt`。全量早期场 9,762 通过、
+  69 失败、53 跳过，包含缺失原安装资产、隔离环境原生测试和旧入口/装配断言。已修的本专题断言通过上述定域复跑，
+  未把全量场改判通过。
+- 发行包、EXE/MSI 和完整身份存独立工作树 `release/`，绑定干净源码
+  `409037fc875a851540f5f0d8b2fecf886afd4f4b`，`build-provenance.json` 摘要
+  `b5cdcebd785db5b15d9a3b6ace9e793bdcfaee85927ff3dba8b5d91c955d55f5`。包内容、ASAR 完整性、
+  guardian 和 fuses 校验通过，程序及两个安装器均属 Windows x64 未签名候选。
+- 只读打开实际 0.1.19/0.1.20 MSI 核对升级表，安装根均为 ProgramFiles64Folder/AIbrowse，升级家族保持，
+  产品身份按版本变化，75 个组件且新版具备发现旧版规则。业务库与数据 schema 没有本轮差量。
+  **当前唯一待验门为使用最终包完成实机手动升级、数据保留及同包入口复验**。当前会话无管理员令牌，等待
+  本机 UAC 操作条件。现有 `output/` 选包继续保持 0.1.19。
 
 ## 当前结论（2026-11-30）
 

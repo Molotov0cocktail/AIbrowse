@@ -160,6 +160,8 @@ it('实际装配到首个 Store 构造边界时数据准入仍关闭', async () 
     webAudioImport: null,
     TranslationRegionCapture: class {},
     translationRegionCapture: null,
+    PageTranslation: class {},
+    pageTranslation: null,
     TranslationWorkspaceService: class {
       constructor(options: unknown) {
         translationConstructed(options);
@@ -218,6 +220,7 @@ it('实际装配到首个 Store 构造边界时数据准入仍关闭', async () 
     }),
   );
   expect(context.translationWorkspace).toBeInstanceOf(context.TranslationWorkspaceService);
+  expect(context.pageTranslation).toBeInstanceOf(context.PageTranslation);
   expect(observed).toEqual([false]);
 });
 

@@ -247,9 +247,11 @@ async function run(win) {
   main.reload();
   await loaded;
   await wait('恢复工具栏', () =>
-    js('!!window.aibrowse?.pageTranslation && !!document.querySelector(".translation-open")'),
+    js(
+      '!!window.aibrowse?.pageTranslation && !!document.querySelector(\'.translation-open[aria-label="翻译"]\')',
+    ),
   );
-  await click('.translation-open');
+  await click('.translation-open[aria-label="翻译"]');
   await wait('恢复翻译栏', () => js('!!document.querySelector(".page-translation-bar")'));
   check(
     '界面重载后仍保留原文投影',

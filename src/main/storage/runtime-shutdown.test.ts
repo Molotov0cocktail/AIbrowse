@@ -331,6 +331,7 @@ function mainFixture(digestFailure = false, duringStartup = false, trayEnabled =
     watchShutdownStarted: false,
     conversationService: producer('conversation'),
     translationWorkspace: translation,
+    pageTranslation: { dispose: () => order.push('seal:page-translation') },
     browserLibraryService: { dispose: libraryDisposed },
     startupDataInitializing: false,
     researchMaintenance: research,
