@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="272" viewBox="0 0 560 272" role="img" aria-labelledby="title desc">
+  <title id="title">在多个标签页间查阅资料</title>
+  <desc id="desc">馆方公告与社区指南分别打开，常用网址可放进书签分组。</desc>
+  <rect width="560" height="272" rx="12" fill="#f8f5ed"/>
+  <rect width="7" height="272" fill="#22485e"/>
+  <g font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#193857">
+    <text x="25" y="34" font-size="19" font-weight="700">多标签浏览 · 查阅资料</text>
+    <text x="404" y="33" font-size="13" fill="#775f43">READING DESK</text>
+    <path d="M25 50H534 M25 228H534" stroke="#c6d0cf" stroke-width="1.3"/>
+    <rect x="26" y="69" width="221" height="40" rx="7" fill="#203d61"/>
+    <text x="44" y="95" font-size="18" fill="white">馆方公告</text>
+    <rect x="253" y="69" width="225" height="40" rx="7" fill="#e0e6ec"/>
+    <text x="273" y="95" font-size="18">社区夜读指南</text>
+    <text x="27" y="154" font-size="24" font-weight="650">海港图书馆 · 春季开放时间</text>
+    <text x="27" y="193" font-size="19">把常看的两个网址收入「夜读」书签组。</text>
+    <text x="25" y="253" font-size="15" fill="#485c64">也可以按标题或网址，在浏览历史中找回页面。</text>
+  </g>
+</svg>

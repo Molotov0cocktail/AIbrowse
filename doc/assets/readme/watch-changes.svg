@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="272" viewBox="0 0 560 272" role="img" aria-labelledby="title desc">
+  <title id="title">对照监控到的旧值和新值</title>
+  <desc id="desc">周二闭馆时间从晚上九点变到十点，示例展示同一区域的前后差异。</desc>
+  <g font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <rect x="0" y="0" width="560" height="272" rx="12" fill="#f8f5ed"/>
+    <rect x="0" y="0" width="7" height="272" rx="0" fill="#22485e"/>
+    <text x="25" y="34" font-size="19" fill="#163654" font-weight="700">网页监控 · 周二闭馆时间</text>
+    <text x="404" y="33" font-size="13" fill="#775f43" font-weight="500">CHANGE RECORD</text>
+    <path d="M25 50L534 50" stroke="#c6d0cf" stroke-width="1.3"/>
+    <rect x="26" y="74" width="238" height="118" rx="8" fill="#eee7df"/>
+    <rect x="287" y="74" width="247" height="118" rx="8" fill="#dfebe4"/>
+    <text x="42" y="104" font-size="17" fill="#755839" font-weight="600">上次记录</text>
+    <text x="305" y="104" font-size="17" fill="#2d6653" font-weight="600">本次记录</text>
+    <text x="42" y="164" font-size="48" fill="#5d554c" font-weight="650">21:00</text>
+    <text x="305" y="164" font-size="48" fill="#205849" font-weight="650">22:00</text>
+    <path d="M25 228L534 228" stroke="#c6d0cf" stroke-width="1.3"/>
+    <text x="25" y="253" font-size="15" fill="#485c64" font-weight="400">监控区域  /  阅览室开放时间</text>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="560" height="272" viewBox="0 0 560 272" role="img" aria-labelledby="title desc">
+  <title id="title">对着当前页提问</title>
+  <desc id="desc">读者询问周三晚能否到馆，示例回答指出公告只说明了周二延时。</desc>
+  <g font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif">
+    <rect x="0" y="0" width="560" height="272" rx="12" fill="#f8f5ed"/>
+    <rect x="0" y="0" width="7" height="272" rx="0" fill="#22485e"/>
+    <text x="25" y="34" font-size="19" fill="#163654" font-weight="700">当前网页 · 共读</text>
+    <text x="404" y="33" font-size="13" fill="#775f43" font-weight="500">HARBOR LIBRARY</text>
+    <path d="M25 50L534 50" stroke="#c6d0cf" stroke-width="1.3"/>
+    <rect x="26" y="66" width="70" height="28" rx="7" fill="#dfe8f4"/>
+    <text x="36" y="85" font-size="14" fill="#264b77" font-weight="600">提问</text>
+    <text x="26" y="125" font-size="23" fill="#173452" font-weight="650">周三下班后，晚上八点还能去阅览室吗？</text>
+    <path d="M26 145L533 145" stroke="#c6d0cf" stroke-width="1.3"/>
+    <text x="26" y="177" font-size="21" fill="#193857" font-weight="400">公告只写了周二延长至 21:00。</text>
+    <text x="26" y="207" font-size="20" fill="#193857" font-weight="400">周三的闭馆时间，得再查常规时间表。</text>
+    <path d="M25 228L534 228" stroke="#c6d0cf" stroke-width="1.3"/>
+    <text x="25" y="253" font-size="15" fill="#485c64" font-weight="400">依据  /  “until 9 pm on Tuesdays”</text>
+  </g>
+</svg>
